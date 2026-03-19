@@ -13,6 +13,8 @@ class PatientsScreen extends StatefulWidget {
 
 class _PatientsScreenState extends State<PatientsScreen> {
   late Future<List<Patient>> futurePatients;
+  final TextEditingController searchController = TextEditingController();
+  String searchText = '';
 
   @override
   void initState() {
@@ -26,6 +28,24 @@ class _PatientsScreenState extends State<PatientsScreen> {
     });
 
     await futurePatients;
+  }
+
+  List<Patient> filterPatients(List<Patient> patients) {
+    if (searchText.trim().isEmpty) return patients;
+
+    final query = searchText.toLowerCase().trim();
+
+    return patients.where((patient) {
+      return patient.name.toLowerCase().contains(query) ||
+          patient.id.toLowerCase().contains(query) ||
+          patient.phone.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -46,6 +66,36 @@ class _PatientsScreenState extends State<PatientsScreen> {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
+            TextField(
+              controller: searchController,
+              onChanged: (value) {
+                setState(() {
+                  searchText = value;
+                });
+              },
+              decoration: InputDecoration(
+                hintText: 'Search by name, ID, or phone',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: searchText.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          searchController.clear();
+                          setState(() {
+                            searchText = '';
+                          });
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: Theme.of(context).cardColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Expanded(
               child: FutureBuilder<List<Patient>>(
                 future: futurePatients,
@@ -60,16 +110,32 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     );
                   }
 
-                  final patients = snapshot.data ?? [];
+                  final allPatients = snapshot.data ?? [];
+                  final filteredPatients = filterPatients(allPatients);
+
+                  if (filteredPatients.isEmpty) {
+                    return RefreshIndicator(
+                      onRefresh: refreshPatients,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 180),
+                          Center(
+                            child: Text('No matching patients found.'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
 
                   return RefreshIndicator(
                     onRefresh: refreshPatients,
                     child: ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: patients.length,
+                      itemCount: filteredPatients.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
-                        final patient = patients[index];
+                        final patient = filteredPatients[index];
 
                         return PatientCard(
                           name: patient.name,
