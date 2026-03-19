@@ -13,12 +13,12 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
 
   final TextEditingController nameController = TextEditingController();
   final TextEditingController ageController = TextEditingController();
-  final TextEditingController genderController = TextEditingController();
   final TextEditingController phoneController = TextEditingController();
   final TextEditingController addressController = TextEditingController();
   final TextEditingController bloodGroupController = TextEditingController();
   final TextEditingController primaryIssueController = TextEditingController();
 
+  String? selectedGender;
   bool isLoading = false;
 
   Future<void> savePatient() async {
@@ -31,7 +31,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     try {
       await ApiService.addPatient(
         name: nameController.text.trim(),
-        gender: genderController.text.trim(),
+        gender: selectedGender!.trim(),
         age: int.tryParse(ageController.text.trim()) ?? 0,
         phone: phoneController.text.trim(),
         address: addressController.text.trim(),
@@ -48,13 +48,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         ),
       );
 
-      nameController.clear();
-      ageController.clear();
-      genderController.clear();
-      phoneController.clear();
-      addressController.clear();
-      bloodGroupController.clear();
-      primaryIssueController.clear();
+      clearForm();
     } catch (e) {
       if (!mounted) return;
 
@@ -71,11 +65,21 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     });
   }
 
+  void clearForm() {
+    nameController.clear();
+    ageController.clear();
+    phoneController.clear();
+    addressController.clear();
+    bloodGroupController.clear();
+    primaryIssueController.clear();
+    selectedGender = null;
+    setState(() {});
+  }
+
   @override
   void dispose() {
     nameController.dispose();
     ageController.dispose();
-    genderController.dispose();
     phoneController.dispose();
     addressController.dispose();
     bloodGroupController.dispose();
@@ -118,7 +122,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 18),
-
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
@@ -176,12 +179,21 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
               const SizedBox(height: 16),
 
               _buildLabel('Gender *', isDark),
-              TextFormField(
-                controller: genderController,
-                decoration: inputDecoration(context, 'Male or Female'),
+              DropdownButtonFormField<String>(
+                value: selectedGender,
+                decoration: inputDecoration(context, 'Select gender'),
+                items: const [
+                  DropdownMenuItem(value: 'Male', child: Text('Male')),
+                  DropdownMenuItem(value: 'Female', child: Text('Female')),
+                ],
+                onChanged: (value) {
+                  setState(() {
+                    selectedGender = value;
+                  });
+                },
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter gender';
+                  if (value == null || value.isEmpty) {
+                    return 'Please select gender';
                   }
                   return null;
                 },
@@ -255,15 +267,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: () {
-                    nameController.clear();
-                    ageController.clear();
-                    genderController.clear();
-                    phoneController.clear();
-                    addressController.clear();
-                    bloodGroupController.clear();
-                    primaryIssueController.clear();
-                  },
+                  onPressed: clearForm,
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 18),
                   ),
