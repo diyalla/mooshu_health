@@ -5,6 +5,7 @@ class MedicalRecord {
   final String doctor;
   final String patientId;
   final String patientName;
+  final String patientStatus;
 
   MedicalRecord({
     required this.date,
@@ -13,6 +14,7 @@ class MedicalRecord {
     required this.doctor,
     this.patientId = '',
     this.patientName = '',
+    this.patientStatus = 'Stable',
   });
 
   factory MedicalRecord.fromJson(Map<String, dynamic> json) {
@@ -23,6 +25,7 @@ class MedicalRecord {
       doctor: json['doctor'] ?? '',
       patientId: json['patientId'] ?? '',
       patientName: json['patientName'] ?? '',
+      patientStatus: json['patientStatus'] ?? 'Stable',
     );
   }
-} 
+}

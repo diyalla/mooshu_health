@@ -27,30 +27,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await futureStats;
   }
 
+  String formatLabel(String text) {
+    return text
+        .replaceAll('_', ' ')
+        .split(' ')
+        .map(
+          (word) => word.isEmpty
+              ? word
+              : '${word[0].toUpperCase()}${word.substring(1)}',
+        )
+        .join(' ');
+  }
+
   void showAlertModal(BuildContext context, Map<String, dynamic> alert) {
-    final summary = alert['summary'] as Map<String, dynamic>? ?? {};
+    final summaryItems = (alert['summaryItems'] as List?) ?? [];
 
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text(alert['title'] ?? 'Alert'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                alert['message'] ?? '',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              ...summary.entries.map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('${entry.key}: ${entry.value}'),
-                ),
-              ),
-            ],
+        title: Text(
+          alert['title'] ?? 'Alert',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 22,
           ),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: summaryItems.isEmpty
+              ? Text(
+                  alert['message'] ?? '',
+                  style: const TextStyle(fontSize: 16),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: summaryItems.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final item = Map<String, dynamic>.from(summaryItems[index]);
+                    final lines = (item['lines'] as List?) ?? [];
+
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['title'] ?? '',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 17,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...lines.map(
+                            (line) => Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                line.toString(),
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
         ),
         actions: [
           TextButton(
@@ -60,6 +107,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> dismissAlert(Map<String, dynamic> alert) async {
+    await ApiService.dismissAlert(
+      dismissType: alert['dismissType'],
+      patientIds: (alert['patientIds'] as List?) ?? [],
+    );
+    await refreshDashboard();
   }
 
   @override
@@ -78,14 +133,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Padding(
-                  padding: EdgeInsets.only(top: 120),
+                  padding: EdgeInsets.only(top: 150),
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
 
               if (snapshot.hasError) {
                 return Padding(
-                  padding: const EdgeInsets.only(top: 120),
+                  padding: const EdgeInsets.only(top: 150),
                   child: Center(
                     child: Text('Error: ${snapshot.error}'),
                   ),
@@ -112,7 +167,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF12364F),
+                      color: isDark ? const Color(0xFF111111) : const Color(0xFF12364F),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: const Column(
@@ -157,22 +212,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       StatCard(
                         title: 'Total Patients',
                         value: '${data['totalPatients'] ?? 0}',
-                        color: const Color(0xFF2E86DE),
+                        color: const Color(0xFF1F8A70),
                       ),
                       StatCard(
                         title: 'Female',
                         value: '${data['femaleCount'] ?? 0}',
-                        color: const Color(0xFF20A39E),
+                        color: const Color(0xFF4C956C),
                       ),
                       StatCard(
                         title: 'Male',
                         value: '${data['maleCount'] ?? 0}',
-                        color: const Color(0xFF4A6FA5),
+                        color: const Color(0xFF8D99AE),
                       ),
                       StatCard(
                         title: 'Critical',
                         value: '${data['criticalCount'] ?? 0}',
-                        color: const Color(0xFFE74C3C),
+                        color: const Color(0xFFE63946),
                       ),
                     ],
                   ),
@@ -204,57 +259,74 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     )
                   else
                     Column(
-                      children: alerts.map((alert) {
+                      children: alerts.map((rawAlert) {
+                        final alert = Map<String, dynamic>.from(rawAlert);
                         final title = alert['title'] ?? '';
                         final message = alert['message'] ?? '';
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => showAlertModal(context, Map<String, dynamic>.from(alert)),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(18),
+                          child: Dismissible(
+                            key: ValueKey(alert['id']),
+                            direction: DismissDirection.startToEnd,
+                            background: Container(
+                              alignment: Alignment.centerLeft,
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).cardColor,
+                                color: Colors.red,
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 8,
-                                    backgroundColor: title.toString().toLowerCase().contains('critical')
-                                        ? const Color(0xFFE74C3C)
-                                        : const Color(0xFF20A39E),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          title,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 18,
-                                            color: isDark ? Colors.white : const Color(0xFF12364F),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          message,
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? const Color(0xFFB0BEC5)
-                                                : const Color(0xFF6B7A8C),
-                                            fontSize: 15,
-                                          ),
-                                        ),
-                                      ],
+                              child: const Icon(Icons.delete, color: Colors.white),
+                            ),
+                            onDismissed: (_) async {
+                              await dismissAlert(alert);
+                            },
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => showAlertModal(context, alert),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).cardColor,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 8,
+                                      backgroundColor: title.toString().toLowerCase().contains('critical')
+                                          ? const Color(0xFFE63946)
+                                          : const Color(0xFF1F8A70),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 18,
+                                              color: isDark ? Colors.white : const Color(0xFF12364F),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            message,
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? const Color(0xFFB0BEC5)
+                                                  : const Color(0xFF6B7A8C),
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
