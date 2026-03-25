@@ -80,4 +80,28 @@ class ApiService {
       throw Exception('Failed to add patient');
     }
   }
+
+
+    static Future<void> addMedicalRecord({
+    required String patientId,
+    required String date,
+    required String title,
+    required String note,
+    required String doctor,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/patients/$patientId/records'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'date': date,
+        'title': title,
+        'note': note,
+        'doctor': doctor,
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      throw Exception('Failed to add medical record');
+    }
+  }
 }
