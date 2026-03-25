@@ -1,3 +1,4 @@
+
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -59,24 +60,78 @@ app.get('/patients', async (req, res) => {
 
 app.get('/dashboard', async (req, res) => {
   try {
-    const patients = await Patient.find();
+    const patients = await Patient.find().sort({ name: 1 });
+    const recentRecords = await MedicalRecord.find().sort({ _id: -1 }).limit(5);
 
     const totalPatients = patients.length;
     const femaleCount = patients.filter((p) => p.gender === 'Female').length;
     const maleCount = patients.filter((p) => p.gender === 'Male').length;
     const criticalCount = patients.filter((p) => p.status === 'Critical').length;
-    const followUpCount = patients.filter((p) => p.status === 'Follow-up').length;
+
+    const alerts = [];
+
+    for (const patient of patients) {
+      if (patient.lastVisit === 'New Patient') {
+        alerts.push({
+          type: 'new_patient',
+          title: 'New patient registered',
+          message: patient.name,
+          patientId: patient.id,
+          patientName: patient.name,
+          summary: {
+            id: patient.id,
+            gender: patient.gender,
+            age: patient.age,
+            phone: patient.phone,
+            status: patient.status,
+            primaryIssue: patient.primaryIssue,
+          },
+        });
+      }
+    }
+
+    for (const patient of patients) {
+      if (patient.status === 'Critical') {
+        alerts.push({
+          type: 'critical_patient',
+          title: 'Critical patient flagged',
+          message: patient.name,
+          patientId: patient.id,
+          patientName: patient.name,
+          summary: {
+            id: patient.id,
+            gender: patient.gender,
+            age: patient.age,
+            phone: patient.phone,
+            status: patient.status,
+            primaryIssue: patient.primaryIssue,
+          },
+        });
+      }
+    }
+
+    for (const record of recentRecords) {
+      alerts.push({
+        type: 'record_update',
+        title: 'Medical record updated',
+        message: record.patientName,
+        patientId: record.patientId,
+        patientName: record.patientName,
+        summary: {
+          date: record.date,
+          title: record.title,
+          doctor: record.doctor,
+          note: record.note,
+        },
+      });
+    }
 
     res.json({
       totalPatients,
       femaleCount,
       maleCount,
       criticalCount,
-      followUpCount,
-      alerts: [
-        `${followUpCount} follow-up cases need review`,
-        `${criticalCount} critical patients require attention`,
-      ],
+      alerts: alerts.slice(0, 6),
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });
@@ -121,7 +176,7 @@ app.post('/patients', async (req, res) => {
       status: newPatient.status || 'Stable',
       bloodGroup: newPatient.bloodGroup || 'Unknown',
       primaryIssue: newPatient.primaryIssue || 'General Checkup',
-      lastVisit: newPatient.lastVisit || 'New Patient',
+      lastVisit: 'New Patient',
     });
 
     await patientToAdd.save();
@@ -183,117 +238,6 @@ app.delete('/patients/:id', async (req, res) => {
     res.json({ message: 'Patient deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Failed to delete patient' });
-  }
-});
-
-app.post('/seed', async (req, res) => {
-  try {
-    const patientCount = await Patient.countDocuments();
-
-    if (patientCount > 0) {
-      return res.json({ message: 'Database already has data' });
-    }
-
-    const seedPatients = [
-      {
-        id: 'MH-2044',
-        name: 'John Doe',
-        gender: 'Male',
-        age: 34,
-        phone: '+1 (416) 555-1111',
-        address: '123 Main St, Toronto',
-        status: 'Stable',
-        bloodGroup: 'A+',
-        primaryIssue: 'Routine Checkup',
-        lastVisit: 'Mar 13, 2026',
-      },
-      {
-        id: 'MH-1931',
-        name: 'Amina Yusuf',
-        gender: 'Female',
-        age: 29,
-        phone: '+1 (416) 555-1082',
-        address: '245 Eglinton Ave E, Toronto',
-        status: 'Critical',
-        bloodGroup: 'O+',
-        primaryIssue: 'Hypertension',
-        lastVisit: 'Mar 9, 2026',
-      },
-      {
-        id: 'MH-2018',
-        name: 'Sarah Smith',
-        gender: 'Female',
-        age: 41,
-        phone: '+1 (416) 555-3321',
-        address: '55 King St W, Toronto',
-        status: 'Follow-up',
-        bloodGroup: 'B+',
-        primaryIssue: 'Lab Review',
-        lastVisit: 'Feb 18, 2026',
-      },
-      {
-        id: 'MH-1986',
-        name: 'Michael Lee',
-        gender: 'Male',
-        age: 37,
-        phone: '+1 (416) 555-8899',
-        address: '90 Queen St E, Toronto',
-        status: 'Stable',
-        bloodGroup: 'AB+',
-        primaryIssue: 'Medication Refill',
-        lastVisit: 'Jan 26, 2026',
-      },
-    ];
-
-    const seedRecords = [
-      {
-        patientId: 'MH-1931',
-        patientName: 'Amina Yusuf',
-        date: 'Mar 9, 2026',
-        title: 'Hypertension follow-up',
-        note: 'Blood pressure remains elevated. Medication plan adjusted.',
-        doctor: 'Dr. Okafor',
-      },
-      {
-        patientId: 'MH-1931',
-        patientName: 'Amina Yusuf',
-        date: 'Feb 18, 2026',
-        title: 'Laboratory review',
-        note: 'CBC and electrolyte results reviewed. No urgent abnormalities.',
-        doctor: 'Dr. Chen',
-      },
-      {
-        patientId: 'MH-2044',
-        patientName: 'John Doe',
-        date: 'Mar 13, 2026',
-        title: 'Routine checkup',
-        note: 'General health stable. No urgent concerns.',
-        doctor: 'Dr. Adams',
-      },
-      {
-        patientId: 'MH-2018',
-        patientName: 'Sarah Smith',
-        date: 'Feb 18, 2026',
-        title: 'Lab review',
-        note: 'Follow-up needed for pending lab results.',
-        doctor: 'Dr. Chen',
-      },
-      {
-        patientId: 'MH-1986',
-        patientName: 'Michael Lee',
-        date: 'Jan 26, 2026',
-        title: 'Medication refill',
-        note: 'Prescription renewed for another 30 days.',
-        doctor: 'Dr. Patel',
-      },
-    ];
-
-    await Patient.insertMany(seedPatients);
-    await MedicalRecord.insertMany(seedRecords);
-
-    res.json({ message: 'Seed data inserted successfully' });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to seed database' });
   }
 });
 
