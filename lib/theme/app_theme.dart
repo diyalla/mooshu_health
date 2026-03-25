@@ -6,9 +6,9 @@ class AppTheme {
     brightness: Brightness.light,
     scaffoldBackgroundColor: const Color(0xFFF4F7FA),
     cardColor: Colors.white,
-    primaryColor: const Color(0xFF20A39E),
+    primaryColor: const Color(0xFF1F8A70),
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF20A39E),
+      seedColor: const Color(0xFF1F8A70),
       brightness: Brightness.light,
     ),
     appBarTheme: const AppBarTheme(
@@ -32,15 +32,15 @@ class AppTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    scaffoldBackgroundColor: const Color(0xFF0F1720),
-    cardColor: const Color(0xFF1B2632),
-    primaryColor: const Color(0xFF20A39E),
+    scaffoldBackgroundColor: const Color(0xFF000000),
+    cardColor: const Color(0xFF121212),
+    primaryColor: const Color(0xFF1F8A70),
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF20A39E),
+      seedColor: const Color(0xFF1F8A70),
       brightness: Brightness.dark,
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF0F1720),
+      backgroundColor: Color(0xFF000000),
       elevation: 0,
       foregroundColor: Colors.white,
     ),
@@ -52,8 +52,9 @@ class AppTheme {
       ),
       bodyMedium: TextStyle(
         fontSize: 16,
-        color: Color(0xFFB0BEC5),
+        color: Color(0xFFB8B8B8),
       ),
     ),
+    dividerColor: Color(0xFF222222),
   );
 }
