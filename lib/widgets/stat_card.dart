@@ -17,33 +17,36 @@ class StatCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircleAvatar(radius: 10, backgroundColor: color),
-          const SizedBox(height: 16),
+          CircleAvatar(radius: 8, backgroundColor: color),
+          const SizedBox(height: 12),
           Text(
             value,
             style: TextStyle(
-              fontSize: 32,
+              fontSize: 24,
               fontWeight: FontWeight.bold,
               color: isDark ? Colors.white : const Color(0xFF12364F),
             ),
           ),
-          const SizedBox(height: 8),
+          const Spacer(),
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: isDark
-                  ? const Color(0xFFB0BEC5)
+                  ? const Color(0xFFB8B8B8)
                   : const Color(0xFF6B7A8C),
-              fontSize: 16,
+              fontSize: 13,
+              height: 1.2,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
