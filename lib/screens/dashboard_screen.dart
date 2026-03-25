@@ -82,9 +82,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final patientMap = item['patient'] != null
                         ? Map<String, dynamic>.from(item['patient'])
                         : null;
-                    final recordMap = item['record'] != null
-                        ? Map<String, dynamic>.from(item['record'])
-                        : null;
 
                     return Container(
                       padding: const EdgeInsets.all(14),
@@ -109,20 +106,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 8),
                           if (patientMap != null) ...[
-                            _ModalLine('Patient ID', patientMap['id']),
-                            _ModalLine('Gender', patientMap['gender']),
-                            _ModalLine('Age', '${patientMap['age']}'),
-                            _ModalLine('Phone', patientMap['phone']),
-                            _ModalLine('Status', patientMap['status']),
-                            _ModalLine('Primary Issue', patientMap['primaryIssue']),
-                          ],
-                          if (recordMap != null) ...[
-                            _ModalLine('Record Date', recordMap['date']),
-                            _ModalLine('Record Title', recordMap['title']),
-                            _ModalLine('Doctor', recordMap['doctor']),
-                            _ModalLine('Notes', recordMap['note']),
-                          ],
-                          if (patientMap != null) ...[
+                            _ModalLine('Patient ID', '${patientMap['id'] ?? ''}'),
+                            _ModalLine('Gender', '${patientMap['gender'] ?? ''}'),
+                            _ModalLine('Age', '${patientMap['age'] ?? ''}'),
+                            _ModalLine('Phone', '${patientMap['phone'] ?? ''}'),
+                            _ModalLine('Status', '${patientMap['status'] ?? ''}'),
+                            _ModalLine('Primary Issue', '${patientMap['primaryIssue'] ?? ''}'),
                             const SizedBox(height: 12),
                             Align(
                               alignment: Alignment.centerRight,
@@ -206,9 +195,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'MooshuHealth',
-                    style: Theme.of(context).textTheme.headlineLarge,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'MooshuHealth',
+                        style: Theme.of(context).textTheme.headlineLarge,
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          themeProvider.isDarkMode
+                              ? Icons.light_mode
+                              : Icons.dark_mode,
+                          color: isDark ? Colors.white : Colors.black,
+                        ),
+                        onPressed: () {
+                          themeProvider.toggleTheme(!themeProvider.isDarkMode);
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -261,36 +266,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                     childAspectRatio: 1.28,
-                    children: [
+                   children: [
                       StatCard(
                         title: 'Total Patients',
                         value: '${data['totalPatients'] ?? 0}',
-                        color: const Color(0xFF1F8A70),
+                        color: const Color.fromARGB(255, 241, 255, 164),
                       ),
                       StatCard(
                         title: 'Female',
                         value: '${data['femaleCount'] ?? 0}',
-                        color: const Color(0xFF4C956C),
+                        color: const Color.fromARGB(255, 255, 0, 170),
                       ),
                       StatCard(
                         title: 'Male',
                         value: '${data['maleCount'] ?? 0}',
-                        color: const Color(0xFF8D99AE),
+                        color: const Color.fromARGB(255, 2, 44, 116),
                       ),
                       StatCard(
                         title: 'Critical',
                         value: '${data['criticalCount'] ?? 0}',
-                        color: const Color(0xFFE63946),
+                        color: const Color.fromARGB(255, 255, 0, 21),
                       ),
                       StatCard(
                         title: 'Stable',
                         value: '${data['stableCount'] ?? 0}',
-                        color: const Color(0xFF2A9D8F),
+                        color: const Color.fromARGB(255, 0, 255, 98),
                       ),
                       StatCard(
                         title: 'Follow-up',
                         value: '${data['followUpCount'] ?? 0}',
-                        color: const Color(0xFFE9C46A),
+                        color: const Color.fromARGB(255, 252, 206, 0),
                       ),
                     ],
                   ),
@@ -358,9 +363,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   children: [
                                     CircleAvatar(
                                       radius: 8,
-                                      backgroundColor: title.toString().toLowerCase().contains('critical')
-                                          ? const Color(0xFFE63946)
-                                          : const Color(0xFF1F8A70),
+                                      backgroundColor: const Color(0xFF1F8A70),
                                     ),
                                     const SizedBox(width: 14),
                                     Expanded(
@@ -396,34 +399,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         );
                       }).toList(),
                     ),
-                  const SizedBox(height: 24),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: SwitchListTile(
-                      value: themeProvider.isDarkMode,
-                      onChanged: (value) {
-                        themeProvider.toggleTheme(value);
-                      },
-                      title: Text(
-                        'Dark Mode',
-                        style: TextStyle(
-                          color: isDark ? Colors.white : const Color(0xFF12364F),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      subtitle: Text(
-                        'Toggle the app theme',
-                        style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFFB8B8B8)
-                              : const Color(0xFF6B7A8C),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               );
             },

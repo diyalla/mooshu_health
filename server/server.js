@@ -64,9 +64,6 @@ app.get('/patients', async (req, res) => {
 app.get('/dashboard', async (req, res) => {
   try {
     const patients = await Patient.find().sort({ name: 1 });
-    const recentRecords = await MedicalRecord.find({ alertDismissed: false })
-      .sort({ _id: -1 })
-      .limit(5);
 
     const totalPatients = patients.length;
     const femaleCount = patients.filter((p) => p.gender === 'Female').length;
@@ -90,7 +87,6 @@ app.get('/dashboard', async (req, res) => {
         message: patient.name,
         dismissType: 'new_patient',
         patientIds: [patient.id],
-        recordIds: [],
         summaryItems: [
           {
             title: patient.name,
@@ -117,7 +113,6 @@ app.get('/dashboard', async (req, res) => {
         message: 'Tap to view newly registered patients',
         dismissType: 'new_patient',
         patientIds: newPatients.map((p) => p.id),
-        recordIds: [],
         summaryItems: newPatients.map((patient) => ({
           title: patient.name,
           patient: {
@@ -136,78 +131,6 @@ app.get('/dashboard', async (req, res) => {
       });
     }
 
-    const criticalPatients = patients.filter(
-      (p) => p.status === 'Critical' && p.criticalAlertDismissed !== true,
-    );
-
-    for (const patient of criticalPatients) {
-      alerts.push({
-        id: `critical-${patient.id}`,
-        type: 'critical_patient',
-        title: 'Critical Patient Record Updated',
-        message: patient.name,
-        dismissType: 'critical_patient',
-        patientIds: [patient.id],
-        recordIds: [],
-        summaryItems: [
-          {
-            title: patient.name,
-            patient: {
-              id: patient.id,
-              name: patient.name,
-              gender: patient.gender,
-              age: patient.age,
-              phone: patient.phone,
-              address: patient.address,
-              status: patient.status,
-              bloodGroup: patient.bloodGroup,
-              primaryIssue: patient.primaryIssue,
-              lastVisit: patient.lastVisit,
-            },
-          },
-        ],
-      });
-    }
-
-    for (const record of recentRecords) {
-      const matchedPatient = patients.find((p) => p.id === record.patientId);
-
-      alerts.push({
-        id: `record-${record._id}`,
-        type: 'record_update',
-        title: 'Medical Record Updated',
-        message: record.patientName,
-        dismissType: 'record_update',
-        patientIds: [record.patientId],
-        recordIds: [record._id.toString()],
-        summaryItems: [
-          {
-            title: record.patientName,
-            patient: matchedPatient
-              ? {
-                  id: matchedPatient.id,
-                  name: matchedPatient.name,
-                  gender: matchedPatient.gender,
-                  age: matchedPatient.age,
-                  phone: matchedPatient.phone,
-                  address: matchedPatient.address,
-                  status: matchedPatient.status,
-                  bloodGroup: matchedPatient.bloodGroup,
-                  primaryIssue: matchedPatient.primaryIssue,
-                  lastVisit: matchedPatient.lastVisit,
-                }
-              : null,
-            record: {
-              date: record.date,
-              title: record.title,
-              doctor: record.doctor,
-              note: record.note,
-            },
-          },
-        ],
-      });
-    }
-
     res.json({
       totalPatients,
       femaleCount,
@@ -215,7 +138,7 @@ app.get('/dashboard', async (req, res) => {
       criticalCount,
       stableCount,
       followUpCount,
-      alerts: alerts.slice(0, 8),
+      alerts,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });
@@ -224,32 +147,16 @@ app.get('/dashboard', async (req, res) => {
 
 app.post('/alerts/dismiss', async (req, res) => {
   try {
-    const { dismissType, patientIds, recordIds } = req.body;
+    const { patientIds } = req.body;
 
-    if (!dismissType) {
+    if (!patientIds || !Array.isArray(patientIds)) {
       return res.status(400).json({ message: 'Invalid dismiss payload' });
     }
 
-    if (dismissType === 'new_patient' && Array.isArray(patientIds) && patientIds.length > 0) {
-      await Patient.updateMany(
-        { id: { $in: patientIds } },
-        { $set: { newPatientAlertDismissed: true } },
-      );
-    }
-
-    if (dismissType === 'critical_patient' && Array.isArray(patientIds) && patientIds.length > 0) {
-      await Patient.updateMany(
-        { id: { $in: patientIds } },
-        { $set: { criticalAlertDismissed: true } },
-      );
-    }
-
-    if (dismissType === 'record_update' && Array.isArray(recordIds) && recordIds.length > 0) {
-      await MedicalRecord.updateMany(
-        { _id: { $in: recordIds } },
-        { $set: { alertDismissed: true } },
-      );
-    }
+    await Patient.updateMany(
+      { id: { $in: patientIds } },
+      { $set: { newPatientAlertDismissed: true } }
+    );
 
     res.json({ message: 'Alert dismissed successfully' });
   } catch (error) {

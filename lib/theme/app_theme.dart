@@ -4,28 +4,27 @@ class AppTheme {
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
-    scaffoldBackgroundColor: const Color(0xFFEAEFF2),
-    cardColor: const Color(0xFFF8FAFB),
+    scaffoldBackgroundColor: const Color(0xFFF4F6F8),
+    cardColor: Colors.white,
     primaryColor: const Color(0xFF1F8A70),
     colorScheme: ColorScheme.fromSeed(
       seedColor: const Color(0xFF1F8A70),
       brightness: Brightness.light,
-      surface: const Color(0xFFF8FAFB),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFFEAEFF2),
+      backgroundColor: Color(0xFFF4F6F8),
       elevation: 0,
-      foregroundColor: Color(0xFF102A43),
+      foregroundColor: Colors.black,
     ),
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         fontSize: 28,
         fontWeight: FontWeight.bold,
-        color: Color(0xFF102A43),
+        color: Colors.black,
       ),
       bodyMedium: TextStyle(
         fontSize: 16,
-        color: Color(0xFF5C6B73),
+        color: Colors.black87,
       ),
     ),
     dividerColor: Color(0xFFD8E0E5),
@@ -40,7 +39,6 @@ class AppTheme {
     colorScheme: ColorScheme.fromSeed(
       seedColor: const Color(0xFF1F8A70),
       brightness: Brightness.dark,
-      surface: const Color(0xFF121212),
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFF000000),
