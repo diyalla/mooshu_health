@@ -1,4 +1,4 @@
-
+// 
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -14,7 +14,7 @@ const MONGODB_URI = 'mongodb+srv://mooshu:deinma123@mooshuhealth.p2eis8w.mongodb
 mongoose
   .connect(MONGODB_URI)
   .then(() => {
-    console.log('Connected to MongoDB Atlas');
+    console.log('Connected to MongoDB Atlas'); 
   })
   .catch((error) => {
     console.error('MongoDB connection error:', error);
@@ -31,6 +31,8 @@ const patientSchema = new mongoose.Schema({
   bloodGroup: { type: String, default: 'Unknown' },
   primaryIssue: { type: String, default: 'General Checkup' },
   lastVisit: { type: String, default: 'New Patient' },
+  newPatientAlertDismissed: { type: Boolean, default: false },
+  criticalAlertDismissed: { type: Boolean, default: false },
 });
 
 const medicalRecordSchema = new mongoose.Schema({
@@ -61,7 +63,6 @@ app.get('/patients', async (req, res) => {
 app.get('/dashboard', async (req, res) => {
   try {
     const patients = await Patient.find().sort({ name: 1 });
-    const recentRecords = await MedicalRecord.find().sort({ _id: -1 }).limit(5);
 
     const totalPatients = patients.length;
     const femaleCount = patients.filter((p) => p.gender === 'Female').length;
@@ -70,59 +71,80 @@ app.get('/dashboard', async (req, res) => {
 
     const alerts = [];
 
-    for (const patient of patients) {
-      if (patient.lastVisit === 'New Patient') {
-        alerts.push({
-          type: 'new_patient',
-          title: 'New patient registered',
-          message: patient.name,
-          patientId: patient.id,
-          patientName: patient.name,
-          summary: {
-            id: patient.id,
-            gender: patient.gender,
-            age: patient.age,
-            phone: patient.phone,
-            status: patient.status,
-            primaryIssue: patient.primaryIssue,
-          },
-        });
-      }
-    }
+    const newPatients = patients.filter(
+      (p) => p.lastVisit === 'New Patient' && p.newPatientAlertDismissed !== true,
+    );
 
-    for (const patient of patients) {
-      if (patient.status === 'Critical') {
-        alerts.push({
-          type: 'critical_patient',
-          title: 'Critical patient flagged',
-          message: patient.name,
-          patientId: patient.id,
-          patientName: patient.name,
-          summary: {
-            id: patient.id,
-            gender: patient.gender,
-            age: patient.age,
-            phone: patient.phone,
-            status: patient.status,
-            primaryIssue: patient.primaryIssue,
-          },
-        });
-      }
-    }
-
-    for (const record of recentRecords) {
+    if (newPatients.length === 1) {
+      const patient = newPatients[0];
       alerts.push({
-        type: 'record_update',
-        title: 'Medical record updated',
-        message: record.patientName,
-        patientId: record.patientId,
-        patientName: record.patientName,
-        summary: {
-          date: record.date,
-          title: record.title,
-          doctor: record.doctor,
-          note: record.note,
-        },
+        id: `new-${patient.id}`,
+        type: 'new_patient_single',
+        title: 'New Patient Registered',
+        message: patient.name,
+        dismissType: 'new_patient',
+        patientIds: [patient.id],
+        summaryItems: [
+          {
+            title: patient.name,
+            lines: [
+              `Patient ID: ${patient.id}`,
+              `Gender: ${patient.gender}`,
+              `Age: ${patient.age}`,
+              `Phone: ${patient.phone}`,
+              `Status: ${patient.status}`,
+              `Primary Issue: ${patient.primaryIssue}`,
+            ],
+          },
+        ],
+      });
+    } else if (newPatients.length > 1) {
+      alerts.push({
+        id: 'new-patient-batch',
+        type: 'new_patient_batch',
+        title: `${newPatients.length} New Patients Added`,
+        message: 'Tap to view newly registered patients',
+        dismissType: 'new_patient',
+        patientIds: newPatients.map((p) => p.id),
+        summaryItems: newPatients.map((patient) => ({
+          title: patient.name,
+          lines: [
+            `Patient ID: ${patient.id}`,
+            `Gender: ${patient.gender}`,
+            `Age: ${patient.age}`,
+            `Phone: ${patient.phone}`,
+            `Status: ${patient.status}`,
+            `Primary Issue: ${patient.primaryIssue}`,
+          ],
+        })),
+      });
+    }
+
+    const criticalPatients = patients.filter(
+      (p) => p.status === 'Critical' && p.criticalAlertDismissed !== true,
+    );
+
+    for (const patient of criticalPatients) {
+      alerts.push({
+        id: `critical-${patient.id}`,
+        type: 'critical_patient',
+        title: 'Critical Patient Record Updated',
+        message: patient.name,
+        dismissType: 'critical_patient',
+        patientIds: [patient.id],
+        summaryItems: [
+          {
+            title: patient.name,
+            lines: [
+              `Patient ID: ${patient.id}`,
+              `Gender: ${patient.gender}`,
+              `Age: ${patient.age}`,
+              `Phone: ${patient.phone}`,
+              `Status: ${patient.status}`,
+              `Primary Issue: ${patient.primaryIssue}`,
+            ],
+          },
+        ],
       });
     }
 
@@ -131,10 +153,38 @@ app.get('/dashboard', async (req, res) => {
       femaleCount,
       maleCount,
       criticalCount,
-      alerts: alerts.slice(0, 6),
+      alerts,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });
+  }
+});
+
+app.post('/alerts/dismiss', async (req, res) => {
+  try {
+    const { dismissType, patientIds } = req.body;
+
+    if (!dismissType || !patientIds || !Array.isArray(patientIds)) {
+      return res.status(400).json({ message: 'Invalid dismiss payload' });
+    }
+
+    if (dismissType === 'new_patient') {
+      await Patient.updateMany(
+        { id: { $in: patientIds } },
+        { $set: { newPatientAlertDismissed: true } },
+      );
+    }
+
+    if (dismissType === 'critical_patient') {
+      await Patient.updateMany(
+        { id: { $in: patientIds } },
+        { $set: { criticalAlertDismissed: true } },
+      );
+    }
+
+    res.json({ message: 'Alert dismissed successfully' });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to dismiss alert' });
   }
 });
 
@@ -150,7 +200,25 @@ app.get('/patients/:id/records', async (req, res) => {
 app.get('/records/recent', async (req, res) => {
   try {
     const records = await MedicalRecord.find().sort({ _id: -1 });
-    res.json(records);
+    const patients = await Patient.find();
+
+    const patientStatusMap = {};
+    for (const patient of patients) {
+      patientStatusMap[patient.id] = patient.status;
+    }
+
+    const mappedRecords = records.map((record) => ({
+      _id: record._id,
+      patientId: record.patientId,
+      patientName: record.patientName,
+      patientStatus: patientStatusMap[record.patientId] || 'Stable',
+      date: record.date,
+      title: record.title,
+      note: record.note,
+      doctor: record.doctor,
+    }));
+
+    res.json(mappedRecords);
   } catch (error) {
     res.status(500).json({ message: 'Failed to load recent records' });
   }
@@ -177,6 +245,8 @@ app.post('/patients', async (req, res) => {
       bloodGroup: newPatient.bloodGroup || 'Unknown',
       primaryIssue: newPatient.primaryIssue || 'General Checkup',
       lastVisit: 'New Patient',
+      newPatientAlertDismissed: false,
+      criticalAlertDismissed: newPatient.status === 'Critical' ? false : true,
     });
 
     await patientToAdd.save();

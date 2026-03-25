@@ -27,6 +27,24 @@ class ApiService {
     }
   }
 
+  static Future<void> dismissAlert({
+    required String dismissType,
+    required List<dynamic> patientIds,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/alerts/dismiss'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'dismissType': dismissType,
+        'patientIds': patientIds,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Failed to dismiss alert');
+    }
+  }
+
   static Future<List<MedicalRecord>> fetchMedicalRecords(String patientId) async {
     final response = await http.get(Uri.parse('$baseUrl/patients/$patientId/records'));
 
