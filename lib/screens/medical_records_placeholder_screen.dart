@@ -13,6 +13,8 @@ class MedicalRecordsPlaceholderScreen extends StatefulWidget {
 class _MedicalRecordsPlaceholderScreenState
     extends State<MedicalRecordsPlaceholderScreen> {
   late Future<List<MedicalRecord>> futureRecentRecords;
+  final TextEditingController searchController = TextEditingController();
+  String searchText = '';
 
   @override
   void initState() {
@@ -25,6 +27,24 @@ class _MedicalRecordsPlaceholderScreenState
       futureRecentRecords = ApiService.fetchRecentRecords();
     });
     await futureRecentRecords;
+  }
+
+  List<MedicalRecord> filterRecords(List<MedicalRecord> records) {
+    if (searchText.trim().isEmpty) return records;
+
+    final query = searchText.toLowerCase().trim();
+
+    return records.where((record) {
+      return record.patientName.toLowerCase().contains(query) ||
+          record.title.toLowerCase().contains(query) ||
+          record.doctor.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -45,6 +65,36 @@ class _MedicalRecordsPlaceholderScreenState
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
+            TextField(
+              controller: searchController,
+              onChanged: (value) {
+                setState(() {
+                  searchText = value;
+                });
+              },
+              decoration: InputDecoration(
+                hintText: 'Search by patient, title, or doctor',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: searchText.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          searchController.clear();
+                          setState(() {
+                            searchText = '';
+                          });
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: Theme.of(context).cardColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Expanded(
               child: FutureBuilder<List<MedicalRecord>>(
                 future: futureRecentRecords,
@@ -62,7 +112,13 @@ class _MedicalRecordsPlaceholderScreenState
                     );
                   }
 
-                  final records = snapshot.data ?? [];
+                  final records = filterRecords(snapshot.data ?? []);
+                  final criticalRecords = records
+                      .where((r) => r.patientStatus == 'Critical')
+                      .toList();
+                  final stableRecords = records
+                      .where((r) => r.patientStatus != 'Critical')
+                      .toList();
 
                   if (records.isEmpty) {
                     return RefreshIndicator(
@@ -71,7 +127,7 @@ class _MedicalRecordsPlaceholderScreenState
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: const [
                           SizedBox(height: 180),
-                          Center(child: Text('No recent records found.')),
+                          Center(child: Text('No matching records found.')),
                         ],
                       ),
                     );
@@ -79,14 +135,37 @@ class _MedicalRecordsPlaceholderScreenState
 
                   return RefreshIndicator(
                     onRefresh: refreshRecentRecords,
-                    child: ListView.separated(
+                    child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: records.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 14),
-                      itemBuilder: (context, index) {
-                        final record = records[index];
-                        return _RecentRecordCard(record: record);
-                      },
+                      children: [
+                        if (criticalRecords.isNotEmpty) ...[
+                          _SectionHeader(
+                            title: 'Critical Patients',
+                            color: const Color(0xFFE63946),
+                          ),
+                          const SizedBox(height: 12),
+                          ...criticalRecords.map(
+                            (record) => Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: _RecentRecordCard(record: record),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        if (stableRecords.isNotEmpty) ...[
+                          _SectionHeader(
+                            title: 'Stable / Follow-up Patients',
+                            color: const Color(0xFF1F8A70),
+                          ),
+                          const SizedBox(height: 12),
+                          ...stableRecords.map(
+                            (record) => Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: _RecentRecordCard(record: record),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   );
                 },
@@ -95,6 +174,36 @@ class _MedicalRecordsPlaceholderScreenState
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final Color color;
+
+  const _SectionHeader({
+    required this.title,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        CircleAvatar(radius: 6, backgroundColor: color),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white
+                : const Color(0xFF12364F),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -126,13 +235,17 @@ class _RecentRecordCard extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFDDF3F1),
+                color: record.patientStatus == 'Critical'
+                    ? const Color(0xFFFDEBEC)
+                    : const Color(0xFFE8F5EE),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
                 record.patientName,
-                style: const TextStyle(
-                  color: Color(0xFF20A39E),
+                style: TextStyle(
+                  color: record.patientStatus == 'Critical'
+                      ? const Color(0xFFE63946)
+                      : const Color(0xFF1F8A70),
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -141,13 +254,13 @@ class _RecentRecordCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFFDDE8F6),
+              color: const Color(0xFFE8ECEF),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               record.date,
               style: const TextStyle(
-                color: Color(0xFF2E86DE),
+                color: Color(0xFF333333),
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
               ),
