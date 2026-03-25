@@ -90,6 +90,10 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   InputDecoration inputDecoration(BuildContext context, String hint) {
     return InputDecoration(
       hintText: hint,
+      hintStyle: TextStyle(
+        color: Colors.grey.shade500,
+        fontWeight: FontWeight.normal,
+      ),
       filled: true,
       fillColor: Theme.of(context).cardColor,
       border: OutlineInputBorder(
@@ -147,7 +151,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-
               _buildLabel('Full Name *', isDark),
               TextFormField(
                 controller: nameController,
@@ -160,7 +163,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 },
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Age *', isDark),
               TextFormField(
                 controller: ageController,
@@ -177,7 +179,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 },
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Gender *', isDark),
               DropdownButtonFormField<String>(
                 value: selectedGender,
@@ -199,7 +200,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 },
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Phone Number *', isDark),
               TextFormField(
                 controller: phoneController,
@@ -213,28 +213,24 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 },
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Address', isDark),
               TextFormField(
                 controller: addressController,
                 decoration: inputDecoration(context, '245 Eglinton Ave E, Toronto'),
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Blood Group', isDark),
               TextFormField(
                 controller: bloodGroupController,
                 decoration: inputDecoration(context, 'O+'),
               ),
               const SizedBox(height: 16),
-
               _buildLabel('Primary Issue', isDark),
               TextFormField(
                 controller: primaryIssueController,
                 decoration: inputDecoration(context, 'Hypertension'),
               ),
               const SizedBox(height: 24),
-
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -263,7 +259,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(

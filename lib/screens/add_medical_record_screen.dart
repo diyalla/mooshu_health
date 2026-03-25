@@ -75,6 +75,10 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
   InputDecoration inputDecoration(BuildContext context, String hint) {
     return InputDecoration(
       hintText: hint,
+      hintStyle: TextStyle(
+        color: Colors.grey.shade500,
+        fontWeight: FontWeight.normal,
+      ),
       filled: true,
       fillColor: Theme.of(context).cardColor,
       border: OutlineInputBorder(
@@ -134,7 +138,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-
                 _buildLabel('Visit Date *', isDark),
                 TextFormField(
                   controller: dateController,
@@ -147,7 +150,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-
                 _buildLabel('Record Title *', isDark),
                 TextFormField(
                   controller: titleController,
@@ -160,7 +162,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-
                 _buildLabel('Notes *', isDark),
                 TextFormField(
                   controller: noteController,
@@ -177,7 +178,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-
                 _buildLabel('Doctor Name *', isDark),
                 TextFormField(
                   controller: doctorController,
@@ -190,7 +190,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   },
                 ),
                 const SizedBox(height: 24),
-
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -219,7 +218,6 @@ class _AddMedicalRecordScreenState extends State<AddMedicalRecordScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
