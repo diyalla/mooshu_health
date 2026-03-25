@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/patient.dart';
+import '../services/api_service.dart';
 import '../widgets/status_chip.dart';
 import 'medical_records_screen.dart';
 import 'add_medical_record_screen.dart';
@@ -9,13 +10,65 @@ class PatientProfileScreen extends StatelessWidget {
 
   const PatientProfileScreen({super.key, required this.patient});
 
+  Future<void> deletePatient(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete Patient'),
+          content: Text('Are you sure you want to delete ${patient.name}?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await ApiService.deletePatient(patient.id);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Patient deleted successfully'),
+          backgroundColor: Colors.red,
+        ),
+      );
+
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete patient: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,27 +141,24 @@ class PatientProfileScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            Expanded(
-              child: GridView.count(
-                crossAxisCount: 2,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                childAspectRatio: 1.55,
-                children: [
-                  _InfoBox(label: 'Phone', value: patient.phone, isDark: isDark),
-                  _InfoBox(label: 'Blood Group', value: patient.bloodGroup, isDark: isDark),
-                  _InfoBox(label: 'Primary Issue', value: patient.primaryIssue, isDark: isDark),
-                  _InfoBox(label: 'Last Visit', value: patient.lastVisit, isDark: isDark),
-                ],
-              ),
+            GridView.count(
+              crossAxisCount: 2,
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 14,
+              childAspectRatio: 1.55,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _InfoBox(label: 'Phone', value: patient.phone, isDark: isDark),
+                _InfoBox(label: 'Blood Group', value: patient.bloodGroup, isDark: isDark),
+                _InfoBox(label: 'Primary Issue', value: patient.primaryIssue, isDark: isDark),
+                _InfoBox(label: 'Last Visit', value: patient.lastVisit, isDark: isDark),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 22),
             Text(
               'Quick Actions',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineLarge
-                  ?.copyWith(fontSize: 22),
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(fontSize: 22),
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -133,8 +183,7 @@ class PatientProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
-
-                        const SizedBox(height: 12),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
@@ -160,6 +209,21 @@ class PatientProfileScreen extends StatelessWidget {
                 },
                 child: const Text(
                   'Add Medical Record',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  foregroundColor: Colors.red,
+                ),
+                onPressed: () => deletePatient(context),
+                child: const Text(
+                  'Delete Patient',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),

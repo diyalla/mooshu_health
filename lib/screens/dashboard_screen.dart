@@ -38,7 +38,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(alert['message'] ?? ''),
+              Text(
+                alert['message'] ?? '',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 12),
               ...summary.entries.map(
                 (entry) => Padding(
@@ -75,14 +78,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Padding(
-                  padding: EdgeInsets.only(top: 150),
+                  padding: EdgeInsets.only(top: 120),
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
 
               if (snapshot.hasError) {
                 return Padding(
-                  padding: const EdgeInsets.only(top: 150),
+                  padding: const EdgeInsets.only(top: 120),
                   child: Center(
                     child: Text('Error: ${snapshot.error}'),
                   ),
@@ -209,7 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
-                            onTap: () => showAlertModal(context, alert),
+                            onTap: () => showAlertModal(context, Map<String, dynamic>.from(alert)),
                             child: Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(18),
