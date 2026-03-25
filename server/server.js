@@ -14,7 +14,7 @@ const MONGODB_URI = 'mongodb+srv://mooshu:deinma123@mooshuhealth.p2eis8w.mongodb
 mongoose
   .connect(MONGODB_URI)
   .then(() => {
-    console.log('Connected to MongoDB Atlas'); 
+    console.log('Connected to MongoDB Atlas');
   })
   .catch((error) => {
     console.error('MongoDB connection error:', error);
@@ -63,11 +63,14 @@ app.get('/patients', async (req, res) => {
 app.get('/dashboard', async (req, res) => {
   try {
     const patients = await Patient.find().sort({ name: 1 });
+    const recentRecords = await MedicalRecord.find().sort({ _id: -1 }).limit(5);
 
     const totalPatients = patients.length;
     const femaleCount = patients.filter((p) => p.gender === 'Female').length;
     const maleCount = patients.filter((p) => p.gender === 'Male').length;
     const criticalCount = patients.filter((p) => p.status === 'Critical').length;
+    const stableCount = patients.filter((p) => p.status === 'Stable').length;
+    const followUpCount = patients.filter((p) => p.status === 'Follow-up').length;
 
     const alerts = [];
 
@@ -87,14 +90,18 @@ app.get('/dashboard', async (req, res) => {
         summaryItems: [
           {
             title: patient.name,
-            lines: [
-              `Patient ID: ${patient.id}`,
-              `Gender: ${patient.gender}`,
-              `Age: ${patient.age}`,
-              `Phone: ${patient.phone}`,
-              `Status: ${patient.status}`,
-              `Primary Issue: ${patient.primaryIssue}`,
-            ],
+            patient: {
+              id: patient.id,
+              name: patient.name,
+              gender: patient.gender,
+              age: patient.age,
+              phone: patient.phone,
+              address: patient.address,
+              status: patient.status,
+              bloodGroup: patient.bloodGroup,
+              primaryIssue: patient.primaryIssue,
+              lastVisit: patient.lastVisit,
+            },
           },
         ],
       });
@@ -108,14 +115,18 @@ app.get('/dashboard', async (req, res) => {
         patientIds: newPatients.map((p) => p.id),
         summaryItems: newPatients.map((patient) => ({
           title: patient.name,
-          lines: [
-            `Patient ID: ${patient.id}`,
-            `Gender: ${patient.gender}`,
-            `Age: ${patient.age}`,
-            `Phone: ${patient.phone}`,
-            `Status: ${patient.status}`,
-            `Primary Issue: ${patient.primaryIssue}`,
-          ],
+          patient: {
+            id: patient.id,
+            name: patient.name,
+            gender: patient.gender,
+            age: patient.age,
+            phone: patient.phone,
+            address: patient.address,
+            status: patient.status,
+            bloodGroup: patient.bloodGroup,
+            primaryIssue: patient.primaryIssue,
+            lastVisit: patient.lastVisit,
+          },
         })),
       });
     }
@@ -135,14 +146,54 @@ app.get('/dashboard', async (req, res) => {
         summaryItems: [
           {
             title: patient.name,
-            lines: [
-              `Patient ID: ${patient.id}`,
-              `Gender: ${patient.gender}`,
-              `Age: ${patient.age}`,
-              `Phone: ${patient.phone}`,
-              `Status: ${patient.status}`,
-              `Primary Issue: ${patient.primaryIssue}`,
-            ],
+            patient: {
+              id: patient.id,
+              name: patient.name,
+              gender: patient.gender,
+              age: patient.age,
+              phone: patient.phone,
+              address: patient.address,
+              status: patient.status,
+              bloodGroup: patient.bloodGroup,
+              primaryIssue: patient.primaryIssue,
+              lastVisit: patient.lastVisit,
+            },
+          },
+        ],
+      });
+    }
+
+    for (const record of recentRecords) {
+      alerts.push({
+        id: `record-${record._id}`,
+        type: 'record_update',
+        title: 'Medical Record Updated',
+        message: record.patientName,
+        dismissType: 'record_update',
+        patientIds: [record.patientId],
+        summaryItems: [
+          {
+            title: record.patientName,
+            patient: patients.find((p) => p.id === record.patientId)
+              ? {
+                  id: patients.find((p) => p.id === record.patientId).id,
+                  name: patients.find((p) => p.id === record.patientId).name,
+                  gender: patients.find((p) => p.id === record.patientId).gender,
+                  age: patients.find((p) => p.id === record.patientId).age,
+                  phone: patients.find((p) => p.id === record.patientId).phone,
+                  address: patients.find((p) => p.id === record.patientId).address,
+                  status: patients.find((p) => p.id === record.patientId).status,
+                  bloodGroup: patients.find((p) => p.id === record.patientId).bloodGroup,
+                  primaryIssue: patients.find((p) => p.id === record.patientId).primaryIssue,
+                  lastVisit: patients.find((p) => p.id === record.patientId).lastVisit,
+                }
+              : null,
+            record: {
+              date: record.date,
+              title: record.title,
+              doctor: record.doctor,
+              note: record.note,
+            },
           },
         ],
       });
@@ -153,7 +204,9 @@ app.get('/dashboard', async (req, res) => {
       femaleCount,
       maleCount,
       criticalCount,
-      alerts,
+      stableCount,
+      followUpCount,
+      alerts: alerts.slice(0, 8),
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });

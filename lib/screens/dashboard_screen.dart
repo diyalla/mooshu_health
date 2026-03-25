@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/stat_card.dart';
+import '../models/patient.dart';
+import 'patient_profile_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -27,16 +29,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await futureStats;
   }
 
-  String formatLabel(String text) {
-    return text
-        .replaceAll('_', ' ')
-        .split(' ')
-        .map(
-          (word) => word.isEmpty
-              ? word
-              : '${word[0].toUpperCase()}${word.substring(1)}',
-        )
-        .join(' ');
+  Patient buildPatientFromMap(Map<String, dynamic> patientMap) {
+    return Patient(
+      id: patientMap['id'] ?? '',
+      name: patientMap['name'] ?? '',
+      gender: patientMap['gender'] ?? '',
+      age: patientMap['age'] ?? 0,
+      phone: patientMap['phone'] ?? '',
+      address: patientMap['address'] ?? '',
+      status: patientMap['status'] ?? 'Stable',
+      bloodGroup: patientMap['bloodGroup'] ?? 'Unknown',
+      primaryIssue: patientMap['primaryIssue'] ?? '',
+      lastVisit: patientMap['lastVisit'] ?? '',
+    );
   }
 
   void showAlertModal(BuildContext context, Map<String, dynamic> alert) {
@@ -45,11 +50,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: Theme.of(context).cardColor,
         title: Text(
           alert['title'] ?? 'Alert',
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 22,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white
+                : const Color(0xFF12364F),
           ),
         ),
         content: SizedBox(
@@ -57,7 +66,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: summaryItems.isEmpty
               ? Text(
                   alert['message'] ?? '',
-                  style: const TextStyle(fontSize: 16),
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFFB8B8B8)
+                        : const Color(0xFF6B7A8C),
+                  ),
                 )
               : ListView.separated(
                   shrinkWrap: true,
@@ -65,12 +79,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final item = Map<String, dynamic>.from(summaryItems[index]);
-                    final lines = (item['lines'] as List?) ?? [];
+                    final patientMap = item['patient'] != null
+                        ? Map<String, dynamic>.from(item['patient'])
+                        : null;
+                    final recordMap = item['record'] != null
+                        ? Map<String, dynamic>.from(item['record'])
+                        : null;
 
                     return Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).cardColor,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF1A1A1A)
+                            : const Color(0xFFF1F4F6),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -78,21 +99,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         children: [
                           Text(
                             item['title'] ?? '',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 17,
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.white
+                                  : const Color(0xFF12364F),
                             ),
                           ),
                           const SizedBox(height: 8),
-                          ...lines.map(
-                            (line) => Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                line.toString(),
-                                style: const TextStyle(fontSize: 14),
+                          if (patientMap != null) ...[
+                            _ModalLine('Patient ID', patientMap['id']),
+                            _ModalLine('Gender', patientMap['gender']),
+                            _ModalLine('Age', '${patientMap['age']}'),
+                            _ModalLine('Phone', patientMap['phone']),
+                            _ModalLine('Status', patientMap['status']),
+                            _ModalLine('Primary Issue', patientMap['primaryIssue']),
+                          ],
+                          if (recordMap != null) ...[
+                            _ModalLine('Record Date', recordMap['date']),
+                            _ModalLine('Record Title', recordMap['title']),
+                            _ModalLine('Doctor', recordMap['doctor']),
+                            _ModalLine('Notes', recordMap['note']),
+                          ],
+                          if (patientMap != null) ...[
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF1F8A70),
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  Navigator.push(
+                                    this.context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PatientProfileScreen(
+                                        patient: buildPatientFromMap(patientMap),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('View Patient'),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     );
@@ -167,7 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF111111) : const Color(0xFF12364F),
+                      color: isDark ? const Color(0xFF111111) : const Color(0xFF1A2B34),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: const Column(
@@ -205,9 +258,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisCount: 2,
                     shrinkWrap: true,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                    childAspectRatio: 1.15,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1.28,
                     children: [
                       StatCard(
                         title: 'Total Patients',
@@ -228,6 +281,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         title: 'Critical',
                         value: '${data['criticalCount'] ?? 0}',
                         color: const Color(0xFFE63946),
+                      ),
+                      StatCard(
+                        title: 'Stable',
+                        value: '${data['stableCount'] ?? 0}',
+                        color: const Color(0xFF2A9D8F),
+                      ),
+                      StatCard(
+                        title: 'Follow-up',
+                        value: '${data['followUpCount'] ?? 0}',
+                        color: const Color(0xFFE9C46A),
                       ),
                     ],
                   ),
@@ -252,7 +315,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         'No alerts right now.',
                         style: TextStyle(
                           color: isDark
-                              ? const Color(0xFFB0BEC5)
+                              ? const Color(0xFFB8B8B8)
                               : const Color(0xFF6B7A8C),
                         ),
                       ),
@@ -317,7 +380,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             message,
                                             style: TextStyle(
                                               color: isDark
-                                                  ? const Color(0xFFB0BEC5)
+                                                  ? const Color(0xFFB8B8B8)
                                                   : const Color(0xFF6B7A8C),
                                               fontSize: 15,
                                             ),
@@ -355,7 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         'Toggle the app theme',
                         style: TextStyle(
                           color: isDark
-                              ? const Color(0xFFB0BEC5)
+                              ? const Color(0xFFB8B8B8)
                               : const Color(0xFF6B7A8C),
                         ),
                       ),
@@ -365,6 +428,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModalLine extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _ModalLine(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: RichText(
+        text: TextSpan(
+          style: TextStyle(
+            fontSize: 14,
+            color: isDark ? const Color(0xFFB8B8B8) : const Color(0xFF6B7A8C),
+          ),
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF12364F),
+              ),
+            ),
+            TextSpan(text: value),
+          ],
         ),
       ),
     );
