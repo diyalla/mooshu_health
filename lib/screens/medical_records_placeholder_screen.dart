@@ -55,42 +55,40 @@ class _MedicalRecordsPlaceholderScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Recent Records',
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Latest medical activity across all patients',
-              style: Theme.of(context).textTheme.bodyMedium,
+            const _AnimatedSection(
+              delay: 0,
+              child: _RecordsHeader(),
             ),
             const SizedBox(height: 16),
-            TextField(
-              controller: searchController,
-              onChanged: (value) {
-                setState(() {
-                  searchText = value;
-                });
-              },
-              decoration: InputDecoration(
-                hintText: 'Search by patient, title, or doctor',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: searchText.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          searchController.clear();
-                          setState(() {
-                            searchText = '';
-                          });
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: Theme.of(context).cardColor,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide.none,
+            _AnimatedSection(
+              delay: 80,
+              child: TextField(
+                controller: searchController,
+                onChanged: (value) {
+                  setState(() {
+                    searchText = value;
+                  });
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search by patient, title, or doctor',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: searchText.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            searchController.clear();
+                            setState(() {
+                              searchText = '';
+                            });
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: Theme.of(context).cardColor,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
             ),
@@ -139,31 +137,45 @@ class _MedicalRecordsPlaceholderScreenState
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         if (criticalRecords.isNotEmpty) ...[
-                          _SectionHeader(
-                            title: 'Critical Patients',
-                            color: const Color(0xFFE63946),
-                          ),
-                          const SizedBox(height: 12),
-                          ...criticalRecords.map(
-                            (record) => Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: _RecentRecordCard(record: record),
+                          const _AnimatedSection(
+                            delay: 140,
+                            child: _SectionHeader(
+                              title: 'Critical Patients',
+                              color: Color(0xFFE63946),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          ...List.generate(criticalRecords.length, (index) {
+                            final record = criticalRecords[index];
+                            return _AnimatedSection(
+                              delay: 180 + (index * 50),
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: _RecentRecordCard(record: record),
+                              ),
+                            );
+                          }),
                           const SizedBox(height: 16),
                         ],
                         if (stableRecords.isNotEmpty) ...[
-                          _SectionHeader(
-                            title: 'Stable / Follow-up Patients',
-                            color: const Color(0xFF1F8A70),
-                          ),
-                          const SizedBox(height: 12),
-                          ...stableRecords.map(
-                            (record) => Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: _RecentRecordCard(record: record),
+                          const _AnimatedSection(
+                            delay: 220,
+                            child: _SectionHeader(
+                              title: 'Stable / Follow-up Patients',
+                              color: Color(0xFF1F8A70),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          ...List.generate(stableRecords.length, (index) {
+                            final record = stableRecords[index];
+                            return _AnimatedSection(
+                              delay: 260 + (index * 50),
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: _RecentRecordCard(record: record),
+                              ),
+                            );
+                          }),
                         ],
                       ],
                     ),
@@ -174,6 +186,28 @@ class _MedicalRecordsPlaceholderScreenState
           ],
         ),
       ),
+    );
+  }
+}
+
+class _RecordsHeader extends StatelessWidget {
+  const _RecordsHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Recent Records',
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Latest medical activity across all patients',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ],
     );
   }
 }
@@ -218,7 +252,7 @@ class _RecentRecordCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titleColor = isDark ? Colors.white : const Color(0xFF12364F);
     final subtitleColor =
-        isDark ? const Color(0xFFB0BEC5) : const Color(0xFF6B7A8C);
+        isDark ? const Color(0xFFB8B8B8) : const Color(0xFF6B7A8C);
 
     return Container(
       width: double.infinity,
@@ -226,6 +260,13 @@ class _RecentRecordCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.16 : 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,6 +338,49 @@ class _RecentRecordCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AnimatedSection extends StatefulWidget {
+  final Widget child;
+  final int delay;
+
+  const _AnimatedSection({
+    required this.child,
+    required this.delay,
+  });
+
+  @override
+  State<_AnimatedSection> createState() => _AnimatedSectionState();
+}
+
+class _AnimatedSectionState extends State<_AnimatedSection> {
+  bool visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(Duration(milliseconds: widget.delay), () {
+      if (mounted) {
+        setState(() {
+          visible = true;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 450),
+      opacity: visible ? 1 : 0,
+      child: AnimatedSlide(
+        duration: const Duration(milliseconds: 450),
+        offset: visible ? Offset.zero : const Offset(0, 0.05),
+        curve: Curves.easeOut,
+        child: widget.child,
       ),
     );
   }
