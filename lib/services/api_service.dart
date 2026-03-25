@@ -6,17 +6,6 @@ import '../models/medical_record.dart';
 class ApiService {
   static const String baseUrl = 'http://192.168.2.129:3000';
 
-  static Future<List<MedicalRecord>> fetchRecentRecords() async {
-  final response = await http.get(Uri.parse('$baseUrl/records/recent'));
-
-  if (response.statusCode == 200) {
-    final List data = jsonDecode(response.body);
-    return data.map((json) => MedicalRecord.fromJson(json)).toList();
-  } else {
-    throw Exception('Failed to load recent records');
-  }
-}
-
   static Future<List<Patient>> fetchPatients() async {
     final response = await http.get(Uri.parse('$baseUrl/patients'));
 
@@ -49,6 +38,17 @@ class ApiService {
     }
   }
 
+  static Future<List<MedicalRecord>> fetchRecentRecords() async {
+    final response = await http.get(Uri.parse('$baseUrl/records/recent'));
+
+    if (response.statusCode == 200) {
+      final List data = jsonDecode(response.body);
+      return data.map((json) => MedicalRecord.fromJson(json)).toList();
+    } else {
+      throw Exception('Failed to load recent records');
+    }
+  }
+
   static Future<Patient> addPatient({
     required String name,
     required String gender,
@@ -70,7 +70,6 @@ class ApiService {
         'bloodGroup': bloodGroup,
         'primaryIssue': primaryIssue,
         'status': 'Stable',
-        'lastVisit': 'New Patient',
       }),
     );
 
@@ -81,8 +80,7 @@ class ApiService {
     }
   }
 
-
-    static Future<void> addMedicalRecord({
+  static Future<void> addMedicalRecord({
     required String patientId,
     required String date,
     required String title,
@@ -102,6 +100,16 @@ class ApiService {
 
     if (response.statusCode != 201) {
       throw Exception('Failed to add medical record');
+    }
+  }
+
+  static Future<void> deletePatient(String patientId) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/patients/$patientId'),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Failed to delete patient');
     }
   }
 }
