@@ -131,6 +131,43 @@ app.post('/patients', async (req, res) => {
   }
 });
 
+app.post('/patients/:id/records', async (req, res) => {
+  try {
+    const patientId = req.params.id;
+    const { date, title, note, doctor } = req.body;
+
+    if (!date || !title || !note || !doctor) {
+      return res.status(400).json({
+        message: 'Date, title, note, and doctor are required.',
+      });
+    }
+
+    const patient = await Patient.findOne({ id: patientId });
+
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found' });
+    }
+
+    const newRecord = new MedicalRecord({
+      patientId: patient.id,
+      patientName: patient.name,
+      date,
+      title,
+      note,
+      doctor,
+    });
+
+    await newRecord.save();
+
+    patient.lastVisit = date;
+    await patient.save();
+
+    res.status(201).json(newRecord);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to add medical record' });
+  }
+});
+
 app.delete('/patients/:id', async (req, res) => {
   try {
     const patientId = req.params.id;
