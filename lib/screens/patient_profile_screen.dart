@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/patient.dart';
 import '../widgets/status_chip.dart';
 import 'medical_records_screen.dart';
+import 'add_medical_record_screen.dart';
 
 class PatientProfileScreen extends StatelessWidget {
   final Patient patient;
@@ -128,6 +129,37 @@ class PatientProfileScreen extends StatelessWidget {
                 },
                 child: const Text(
                   'View Patient Records',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+
+                        const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                ),
+                onPressed: () async {
+                  final added = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AddMedicalRecordScreen(patient: patient),
+                    ),
+                  );
+
+                  if (added == true && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Record added. Open records to view it.'),
+                        backgroundColor: Color(0xFF20A39E),
+                      ),
+                    );
+                  }
+                },
+                child: const Text(
+                  'Add Medical Record',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
