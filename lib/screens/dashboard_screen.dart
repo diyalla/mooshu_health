@@ -24,8 +24,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() {
       futureStats = ApiService.fetchDashboardStats();
     });
-
     await futureStats;
+  }
+
+  void showAlertModal(BuildContext context, Map<String, dynamic> alert) {
+    final summary = alert['summary'] as Map<String, dynamic>? ?? {};
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(alert['title'] ?? 'Alert'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(alert['message'] ?? ''),
+              const SizedBox(height: 12),
+              ...summary.entries.map(
+                (entry) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('${entry.key}: ${entry.value}'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -39,80 +70,80 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'MooshuHealth',
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Clinic dashboard overview',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 20),
+          child: FutureBuilder<Map<String, dynamic>>(
+            future: futureStats,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 150),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
 
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF12364F),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Good morning, Deinma',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
+              if (snapshot.hasError) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 150),
+                  child: Center(
+                    child: Text('Error: ${snapshot.error}'),
+                  ),
+                );
+              }
+
+              final data = snapshot.data ?? {};
+              final alerts = (data['alerts'] as List?) ?? [];
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'MooshuHealth',
+                    style: Theme.of(context).textTheme.headlineLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Clinic dashboard overview',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF12364F),
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Your patient summary for today is updated.',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 15,
-                      ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Good morning, Deinma',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'Your patient summary for today is updated.',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              Text(
-                'Patient Metrics',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineLarge
-                    ?.copyWith(fontSize: 22),
-              ),
-              const SizedBox(height: 14),
-
-              FutureBuilder<Map<String, dynamic>>(
-                future: futureStats,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(),
-                      ),
-                    );
-                  }
-
-                  if (snapshot.hasError) {
-                    return Text('Error: ${snapshot.error}');
-                  }
-
-                  final data = snapshot.data ?? {};
-
-                  return GridView.count(
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Patient Metrics',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineLarge
+                        ?.copyWith(fontSize: 22),
+                  ),
+                  const SizedBox(height: 14),
+                  GridView.count(
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisCount: 2,
                     shrinkWrap: true,
@@ -141,122 +172,125 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         color: const Color(0xFFE74C3C),
                       ),
                     ],
-                  );
-                },
-              ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Today\'s Alerts',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineLarge
+                        ?.copyWith(fontSize: 22),
+                  ),
+                  const SizedBox(height: 14),
+                  if (alerts.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'No alerts right now.',
+                        style: TextStyle(
+                          color: isDark
+                              ? const Color(0xFFB0BEC5)
+                              : const Color(0xFF6B7A8C),
+                        ),
+                      ),
+                    )
+                  else
+                    Column(
+                      children: alerts.map((alert) {
+                        final title = alert['title'] ?? '';
+                        final message = alert['message'] ?? '';
 
-              const SizedBox(height: 24),
-
-              Text(
-                'Today\'s Alerts',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineLarge
-                    ?.copyWith(fontSize: 22),
-              ),
-              const SizedBox(height: 14),
-
-              _AlertCard(
-                title: '3 follow-up appointments overdue',
-                subtitle: 'Tap to review flagged patients',
-                color: Colors.amber.shade700,
-              ),
-              const SizedBox(height: 12),
-              const _AlertCard(
-                title: 'Critical patient record updated',
-                subtitle: 'Amina Yusuf requires immediate review',
-                color: Color(0xFFE74C3C),
-              ),
-
-              const SizedBox(height: 24),
-
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: SwitchListTile(
-                  value: themeProvider.isDarkMode,
-                  onChanged: (value) {
-                    themeProvider.toggleTheme(value);
-                  },
-                  title: Text(
-                    'Dark Mode',
-                    style: TextStyle(
-                      color: isDark ? Colors.white : const Color(0xFF12364F),
-                      fontWeight: FontWeight.bold,
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => showAlertModal(context, alert),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).cardColor,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 8,
+                                    backgroundColor: title.toString().toLowerCase().contains('critical')
+                                        ? const Color(0xFFE74C3C)
+                                        : const Color(0xFF20A39E),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 18,
+                                            color: isDark ? Colors.white : const Color(0xFF12364F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          message,
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? const Color(0xFFB0BEC5)
+                                                : const Color(0xFF6B7A8C),
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  const SizedBox(height: 24),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: SwitchListTile(
+                      value: themeProvider.isDarkMode,
+                      onChanged: (value) {
+                        themeProvider.toggleTheme(value);
+                      },
+                      title: Text(
+                        'Dark Mode',
+                        style: TextStyle(
+                          color: isDark ? Colors.white : const Color(0xFF12364F),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Toggle the app theme',
+                        style: TextStyle(
+                          color: isDark
+                              ? const Color(0xFFB0BEC5)
+                              : const Color(0xFF6B7A8C),
+                        ),
+                      ),
                     ),
                   ),
-                  subtitle: Text(
-                    'Toggle the app theme',
-                    style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFFB0BEC5)
-                          : const Color(0xFF6B7A8C),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _AlertCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final Color color;
-
-  const _AlertCard({
-    required this.title,
-    required this.subtitle,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(radius: 8, backgroundColor: color),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    color: isDark ? Colors.white : const Color(0xFF12364F),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: isDark
-                        ? const Color(0xFFB0BEC5)
-                        : const Color(0xFF6B7A8C),
-                    fontSize: 15,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
