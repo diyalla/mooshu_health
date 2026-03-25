@@ -6,6 +6,17 @@ import '../models/medical_record.dart';
 class ApiService {
   static const String baseUrl = 'http://192.168.2.129:3000';
 
+  static Future<List<MedicalRecord>> fetchRecentRecords() async {
+  final response = await http.get(Uri.parse('$baseUrl/records/recent'));
+
+  if (response.statusCode == 200) {
+    final List data = jsonDecode(response.body);
+    return data.map((json) => MedicalRecord.fromJson(json)).toList();
+  } else {
+    throw Exception('Failed to load recent records');
+  }
+}
+
   static Future<List<Patient>> fetchPatients() async {
     final response = await http.get(Uri.parse('$baseUrl/patients'));
 
