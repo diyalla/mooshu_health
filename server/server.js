@@ -1,293 +1,511 @@
-// 
-const express = require('express');
-const cors = require('cors');
+const express  = require('express');
+const cors     = require('cors');
 const mongoose = require('mongoose');
 
-const app = express();
+const app  = express();
 const PORT = 3000;
 
 app.use(cors());
 app.use(express.json());
 
-const MONGODB_URI = 'mongodb+srv://mooshu:deinma123@mooshuhealth.p2eis8w.mongodb.net/';
+const MONGODB_URI =
+  'mongodb+srv://mooshu:deinma123@mooshuhealth.p2eis8w.mongodb.net/';
 
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log('Connected to MongoDB Atlas');
-  })
-  .catch((error) => {
-    console.error('MongoDB connection error:', error);
-  });
+// ─── Status helpers ───────────────────────────────────────────────────────────
+
+function determineStatus({
+  systolic, diastolic, heartRate, oxygenSaturation, temperature,
+  followUpRecommended, age,
+}) {
+  const elderly     = age != null && age >= 65;
+  const veryElderly = age != null && age >= 80;
+
+  const isCritical =
+    (systolic         != null && (systolic  >= 180 || systolic  < 90)) ||
+    (diastolic        != null &&  diastolic >= 120)                    ||
+    (heartRate        != null && (heartRate >= 130 || heartRate < 45)) ||
+    (oxygenSaturation != null &&  oxygenSaturation < 90)              ||
+    (temperature      != null &&  temperature >= 40.0);
+
+  if (isCritical) return 'Critical';
+
+  const bpSysThreshold = elderly ? 130 : 140;
+  const spo2Threshold  = elderly ? 96  : 95;
+  const tempThreshold  = elderly ? 37.8 : 38.0;
+
+  const hasAnyVital =
+    systolic != null || diastolic != null || heartRate != null ||
+    oxygenSaturation != null || temperature != null;
+
+  const needsFollowUp =
+    followUpRecommended                                                 ||
+    (systolic  != null && systolic  >= bpSysThreshold)                ||
+    (diastolic != null && diastolic >= 90)                            ||
+    (heartRate != null && (heartRate >= 100 || heartRate < 55))       ||
+    (oxygenSaturation != null && oxygenSaturation < spo2Threshold)   ||
+    (temperature != null && temperature >= tempThreshold)             ||
+    (veryElderly && hasAnyVital);
+
+  if (needsFollowUp) return 'Follow-up';
+  return 'Stable';
+}
+
+function recalculatePatientStatus(records, age) {
+  if (!records || records.length === 0) return 'Pending';
+  const statuses = records.map((r) =>
+    determineStatus({
+      systolic:         r.bloodPressureSystolic,
+      diastolic:        r.bloodPressureDiastolic,
+      heartRate:        r.heartRate,
+      oxygenSaturation: r.oxygenSaturation,
+      temperature:      r.temperature,
+      followUpRecommended: r.followUpRecommended,
+      age,
+    }),
+  );
+  if (statuses.includes('Critical'))  return 'Critical';
+  if (statuses.includes('Follow-up')) return 'Follow-up';
+  return 'Stable';
+}
+
+// ─── Schemas ──────────────────────────────────────────────────────────────────
 
 const patientSchema = new mongoose.Schema({
-  id: { type: String, required: true, unique: true },
-  name: { type: String, required: true },
-  gender: { type: String, required: true },
-  age: { type: Number, default: 0 },
-  phone: { type: String, required: true },
-  address: { type: String, default: '' },
-  status: { type: String, default: 'Stable' },
-  bloodGroup: { type: String, default: 'Unknown' },
-  primaryIssue: { type: String, default: 'General Checkup' },
-  lastVisit: { type: String, default: 'New Patient' },
+  id:                       { type: String, required: true, unique: true },
+  name:                     { type: String, required: true },
+  gender:                   { type: String, required: true },
+  age:                      { type: Number, default: 0 },
+  phone:                    { type: String, required: true },
+  address:                  { type: String, default: '' },
+  status:                   { type: String, default: 'Pending' },
+  bloodGroup:               { type: String, default: 'Unknown' },
+  primaryIssue:             { type: String, default: 'General Checkup' },
+  lastVisit:                { type: String, default: 'New Patient' },
   newPatientAlertDismissed: { type: Boolean, default: false },
-  criticalAlertDismissed: { type: Boolean, default: false },
+  statusAlertDismissed:     { type: Boolean, default: true },
 });
 
 const medicalRecordSchema = new mongoose.Schema({
-  patientId: { type: String, required: true },
-  patientName: { type: String, default: '' },
-  date: { type: String, required: true },
-  title: { type: String, required: true },
-  note: { type: String, required: true },
-  doctor: { type: String, required: true },
-  alertDismissed: { type: Boolean, default: false },
+  patientId:              { type: String, required: true },
+  patientName:            { type: String, default: '' },
+  date:                   { type: String, required: true },
+  title:                  { type: String, required: true },
+  note:                   { type: String, required: true },
+  doctor:                 { type: String, required: true },
+  recordType:             { type: String, default: 'General Checkup' },
+  bloodPressureSystolic:  { type: Number, default: null },
+  bloodPressureDiastolic: { type: Number, default: null },
+  heartRate:              { type: Number, default: null },
+  oxygenSaturation:       { type: Number, default: null },
+  temperature:            { type: Number, default: null },
+  followUpRecommended:    { type: Boolean, default: false },
+  determinedStatus:       { type: String, default: null },
 });
 
-const Patient = mongoose.model('Patient', patientSchema);
+const Patient       = mongoose.model('Patient',       patientSchema);
 const MedicalRecord = mongoose.model('MedicalRecord', medicalRecordSchema);
 
-app.get('/', (req, res) => {
-  res.send('MooshuHealth API is running with MongoDB');
-});
+// ─── Startup migration ────────────────────────────────────────────────────────
 
-app.get('/patients', async (req, res) => {
+async function runStartupMigration() {
   try {
-    const patients = await Patient.find().sort({ name: 1 });
-    res.json(patients);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to load patients' });
+    console.log('[Migration] Checking patients with incorrect default status...');
+    const stablePatients = await Patient.find({ status: 'Stable' });
+    let fixed = 0;
+    for (const patient of stablePatients) {
+      const count = await MedicalRecord.countDocuments({ patientId: patient.id });
+      if (count === 0) {
+        patient.status = 'Pending';
+        await patient.save();
+        fixed++;
+      }
+    }
+    console.log(fixed > 0
+      ? `[Migration] Fixed ${fixed} patient(s) to Pending.`
+      : '[Migration] No patients needed fixing.');
+  } catch (err) {
+    console.error('[Migration] Error:', err.message);
   }
+}
+
+mongoose
+  .connect(MONGODB_URI)
+  .then(async () => {
+    console.log('✅ Connected to MongoDB Atlas');
+    await runStartupMigration();
+    app.listen(PORT, '0.0.0.0', () =>
+      console.log(`✅ Server v2.1 running on http://0.0.0.0:${PORT}`),
+    );
+  })
+  .catch((err) => console.error('MongoDB connection error:', err));
+
+// ─── Routes ───────────────────────────────────────────────────────────────────
+
+app.get('/', (_req, res) => res.send('MooshuHealth API v2.1'));
+
+app.get('/version', (_req, res) => {
+  res.json({ version: '2.1', features: ['vitals', 'pending-status', 'stable-alerts', 'edit-delete-records'] });
 });
 
-app.get('/dashboard', async (req, res) => {
+// Dashboard — now generates alerts for Critical, Follow-up, AND Stable
+app.get('/dashboard', async (_req, res) => {
   try {
     const patients = await Patient.find().sort({ name: 1 });
 
     const totalPatients = patients.length;
-    const femaleCount = patients.filter((p) => p.gender === 'Female').length;
-    const maleCount = patients.filter((p) => p.gender === 'Male').length;
+    const femaleCount   = patients.filter((p) => p.gender === 'Female').length;
+    const maleCount     = patients.filter((p) => p.gender === 'Male').length;
     const criticalCount = patients.filter((p) => p.status === 'Critical').length;
-    const stableCount = patients.filter((p) => p.status === 'Stable').length;
     const followUpCount = patients.filter((p) => p.status === 'Follow-up').length;
+    const stableCount   = patients.filter((p) => p.status === 'Stable').length;
+    const pendingCount  = patients.filter((p) => p.status === 'Pending').length;
+
+    const buildSummary = (p) => ({
+      id: p.id, name: p.name, gender: p.gender, age: p.age,
+      phone: p.phone, address: p.address, status: p.status,
+      bloodGroup: p.bloodGroup, primaryIssue: p.primaryIssue, lastVisit: p.lastVisit,
+    });
 
     const alerts = [];
 
-    const newPatients = patients.filter(
-      (p) => p.lastVisit === 'New Patient' && p.newPatientAlertDismissed !== true,
+    // ── New-patient alerts ──────────────────────────────────────────────────
+    const newPts = patients.filter(
+      (p) => p.lastVisit === 'New Patient' && !p.newPatientAlertDismissed,
     );
-
-    if (newPatients.length === 1) {
-      const patient = newPatients[0];
+    if (newPts.length === 1) {
+      const p = newPts[0];
       alerts.push({
-        id: `new-${patient.id}`,
-        type: 'new_patient_single',
-        title: 'New Patient Registered',
-        message: patient.name,
-        dismissType: 'new_patient',
-        patientIds: [patient.id],
-        summaryItems: [
-          {
-            title: patient.name,
-            patient: {
-              id: patient.id,
-              name: patient.name,
-              gender: patient.gender,
-              age: patient.age,
-              phone: patient.phone,
-              address: patient.address,
-              status: patient.status,
-              bloodGroup: patient.bloodGroup,
-              primaryIssue: patient.primaryIssue,
-              lastVisit: patient.lastVisit,
-            },
-          },
-        ],
+        id: `new-${p.id}`, type: 'new_patient_single',
+        title: 'New Patient Registered', message: p.name,
+        dismissType: 'new_patient', patientIds: [p.id],
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
       });
-    } else if (newPatients.length > 1) {
+    } else if (newPts.length > 1) {
       alerts.push({
-        id: 'new-patient-batch',
-        type: 'new_patient_batch',
-        title: `${newPatients.length} New Patients Added`,
+        id: 'new-patient-batch', type: 'new_patient_batch',
+        title: `${newPts.length} New Patients Added`,
         message: 'Tap to view newly registered patients',
-        dismissType: 'new_patient',
-        patientIds: newPatients.map((p) => p.id),
-        summaryItems: newPatients.map((patient) => ({
-          title: patient.name,
-          patient: {
-            id: patient.id,
-            name: patient.name,
-            gender: patient.gender,
-            age: patient.age,
-            phone: patient.phone,
-            address: patient.address,
-            status: patient.status,
-            bloodGroup: patient.bloodGroup,
-            primaryIssue: patient.primaryIssue,
-            lastVisit: patient.lastVisit,
-          },
-        })),
+        dismissType: 'new_patient', patientIds: newPts.map((p) => p.id),
+        summaryItems: newPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
+      });
+    }
+
+    // ── Status alerts — Critical, Follow-up, and Stable ────────────────────
+    const alertPts = patients.filter((p) => !p.statusAlertDismissed);
+    const critPts  = alertPts.filter((p) => p.status === 'Critical');
+    const folPts   = alertPts.filter((p) => p.status === 'Follow-up');
+    const stablePts = alertPts.filter((p) => p.status === 'Stable');
+
+    // Critical
+    if (critPts.length === 1) {
+      const p = critPts[0];
+      alerts.push({
+        id: `status-critical-${p.id}`, type: 'status_critical',
+        title: 'Patient Status: Critical',
+        message: `${p.name} requires immediate attention.`,
+        dismissType: 'status_change', patientIds: [p.id],
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
+      });
+    } else if (critPts.length > 1) {
+      alerts.push({
+        id: 'status-critical-batch', type: 'status_critical',
+        title: `${critPts.length} Patients Are Critical`,
+        message: 'These patients require immediate attention.',
+        dismissType: 'status_change', patientIds: critPts.map((p) => p.id),
+        summaryItems: critPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
+      });
+    }
+
+    // Follow-up
+    if (folPts.length === 1) {
+      const p = folPts[0];
+      alerts.push({
+        id: `status-followup-${p.id}`, type: 'status_followup',
+        title: 'Follow-up Required',
+        message: `${p.name} has been scheduled for a follow-up.`,
+        dismissType: 'status_change', patientIds: [p.id],
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
+      });
+    } else if (folPts.length > 1) {
+      alerts.push({
+        id: 'status-followup-batch', type: 'status_followup',
+        title: `${folPts.length} Patients Need Follow-up`,
+        message: 'Tap to review patients scheduled for follow-up.',
+        dismissType: 'status_change', patientIds: folPts.map((p) => p.id),
+        summaryItems: folPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
+      });
+    }
+
+    // Stable — new: assessment complete notification
+    if (stablePts.length === 1) {
+      const p = stablePts[0];
+      alerts.push({
+        id: `status-stable-${p.id}`, type: 'status_stable',
+        title: 'Assessment Complete: Stable',
+        message: `${p.name} has been assessed. All vitals are within normal range.`,
+        dismissType: 'status_change', patientIds: [p.id],
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
+      });
+    } else if (stablePts.length > 1) {
+      alerts.push({
+        id: 'status-stable-batch', type: 'status_stable',
+        title: `${stablePts.length} Patients Assessed as Stable`,
+        message: 'All recent assessments show normal vital signs.',
+        dismissType: 'status_change', patientIds: stablePts.map((p) => p.id),
+        summaryItems: stablePts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
       });
     }
 
     res.json({
-      totalPatients,
-      femaleCount,
-      maleCount,
-      criticalCount,
-      stableCount,
-      followUpCount,
-      alerts,
+      totalPatients, femaleCount, maleCount,
+      criticalCount, followUpCount, stableCount, pendingCount, alerts,
     });
-  } catch (error) {
+  } catch (err) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });
   }
 });
 
 app.post('/alerts/dismiss', async (req, res) => {
   try {
-    const { patientIds } = req.body;
-
-    if (!patientIds || !Array.isArray(patientIds)) {
-      return res.status(400).json({ message: 'Invalid dismiss payload' });
+    const { patientIds, dismissType } = req.body;
+    if (!Array.isArray(patientIds) || patientIds.length === 0) {
+      return res.status(400).json({ message: 'Invalid payload' });
     }
-
-    await Patient.updateMany(
-      { id: { $in: patientIds } },
-      { $set: { newPatientAlertDismissed: true } }
-    );
-
-    res.json({ message: 'Alert dismissed successfully' });
-  } catch (error) {
+    const field = dismissType === 'status_change'
+      ? 'statusAlertDismissed'
+      : 'newPatientAlertDismissed';
+    await Patient.updateMany({ id: { $in: patientIds } }, { $set: { [field]: true } });
+    res.json({ message: 'Dismissed' });
+  } catch (err) {
     res.status(500).json({ message: 'Failed to dismiss alert' });
   }
 });
 
-app.get('/patients/:id/records', async (req, res) => {
+app.get('/patients', async (_req, res) => {
   try {
-    const records = await MedicalRecord.find({ patientId: req.params.id }).sort({ _id: -1 });
-    res.json(records);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to load medical records' });
+    res.json(await Patient.find().sort({ name: 1 }));
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load patients' });
   }
 });
 
-app.get('/records/recent', async (req, res) => {
+app.get('/patients/:id', async (req, res) => {
   try {
-    const records = await MedicalRecord.find().sort({ _id: -1 });
-    const patients = await Patient.find();
-
-    const patientStatusMap = {};
-    for (const patient of patients) {
-      patientStatusMap[patient.id] = patient.status;
-    }
-
-    const mappedRecords = records.map((record) => ({
-      _id: record._id,
-      patientId: record.patientId,
-      patientName: record.patientName,
-      patientStatus: patientStatusMap[record.patientId] || 'Stable',
-      date: record.date,
-      title: record.title,
-      note: record.note,
-      doctor: record.doctor,
-    }));
-
-    res.json(mappedRecords);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to load recent records' });
+    const p = await Patient.findOne({ id: req.params.id });
+    if (!p) return res.status(404).json({ message: 'Patient not found' });
+    res.json(p);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load patient' });
   }
 });
 
 app.post('/patients', async (req, res) => {
   try {
-    const newPatient = req.body;
-
-    if (!newPatient.name || !newPatient.gender || !newPatient.phone) {
-      return res.status(400).json({
-        message: 'Name, gender, and phone are required.',
-      });
+    const { name, gender, phone, age, address, bloodGroup, primaryIssue } = req.body;
+    if (!name || !gender || !phone) {
+      return res.status(400).json({ message: 'Name, gender, and phone are required.' });
     }
-
-    const patientToAdd = new Patient({
-      id: `MH-${Date.now().toString().slice(-4)}`,
-      name: newPatient.name,
-      gender: newPatient.gender,
-      age: newPatient.age || 0,
-      phone: newPatient.phone,
-      address: newPatient.address || '',
-      status: newPatient.status || 'Stable',
-      bloodGroup: newPatient.bloodGroup || 'Unknown',
-      primaryIssue: newPatient.primaryIssue || 'General Checkup',
+    const patient = new Patient({
+      id: `MH-${Date.now().toString().slice(-6)}`,
+      name, gender, phone,
+      age: age || 0,
+      address: address || '',
+      bloodGroup: bloodGroup || 'Unknown',
+      primaryIssue: primaryIssue || 'General Checkup',
+      status: 'Pending',
       lastVisit: 'New Patient',
       newPatientAlertDismissed: false,
-      criticalAlertDismissed: newPatient.status === 'Critical' ? false : true,
+      statusAlertDismissed: true,
     });
-
-    await patientToAdd.save();
-    res.status(201).json(patientToAdd);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to add patient' });
-  }
-});
-
-app.post('/patients/:id/records', async (req, res) => {
-  try {
-    const patientId = req.params.id;
-    const { date, title, note, doctor } = req.body;
-
-    if (!date || !title || !note || !doctor) {
-      return res.status(400).json({
-        message: 'Date, title, note, and doctor are required.',
-      });
-    }
-
-    const patient = await Patient.findOne({ id: patientId });
-
-    if (!patient) {
-      return res.status(404).json({ message: 'Patient not found' });
-    }
-
-    const newRecord = new MedicalRecord({
-      patientId: patient.id,
-      patientName: patient.name,
-      date,
-      title,
-      note,
-      doctor,
-      alertDismissed: false,
-    });
-
-    await newRecord.save();
-
-    patient.lastVisit = date;
     await patient.save();
-
-    res.status(201).json(newRecord);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to add medical record' });
+    console.log(`[Patient Created] ${patient.name} → Pending`);
+    res.status(201).json(patient);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to add patient' });
   }
 });
 
 app.delete('/patients/:id', async (req, res) => {
   try {
-    const patientId = req.params.id;
-
-    const deletedPatient = await Patient.findOneAndDelete({ id: patientId });
-
-    if (!deletedPatient) {
-      return res.status(404).json({ message: 'Patient not found' });
-    }
-
-    await MedicalRecord.deleteMany({ patientId });
-
-    res.json({ message: 'Patient deleted successfully' });
-  } catch (error) {
+    const deleted = await Patient.findOneAndDelete({ id: req.params.id });
+    if (!deleted) return res.status(404).json({ message: 'Patient not found' });
+    await MedicalRecord.deleteMany({ patientId: req.params.id });
+    res.json({ message: 'Patient deleted' });
+  } catch (err) {
     res.status(500).json({ message: 'Failed to delete patient' });
   }
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on http://0.0.0.0:${PORT}`);
+app.get('/patients/:id/records', async (req, res) => {
+  try {
+    res.json(await MedicalRecord.find({ patientId: req.params.id }).sort({ _id: -1 }));
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load records' });
+  }
+});
+
+// Add medical record — always raises a status alert regardless of status value
+app.post('/patients/:id/records', async (req, res) => {
+  try {
+    const {
+      date, title, note, doctor, recordType,
+      bloodPressureSystolic, bloodPressureDiastolic,
+      heartRate, oxygenSaturation, temperature, followUpRecommended,
+    } = req.body;
+
+    if (!date || !title || !note || !doctor) {
+      return res.status(400).json({ message: 'Date, title, note, and doctor are required.' });
+    }
+
+    const patient = await Patient.findOne({ id: req.params.id });
+    if (!patient) return res.status(404).json({ message: 'Patient not found' });
+
+    console.log(`\n[Add Record] ${patient.name} — vitals received:`);
+    console.log(`  systolic:${bloodPressureSystolic ?? '—'}  diastolic:${bloodPressureDiastolic ?? '—'}`);
+    console.log(`  HR:${heartRate ?? '—'}  SpO2:${oxygenSaturation ?? '—'}  Temp:${temperature ?? '—'}`);
+
+    const newStatus = determineStatus({
+      systolic:         bloodPressureSystolic  != null ? Number(bloodPressureSystolic)  : null,
+      diastolic:        bloodPressureDiastolic != null ? Number(bloodPressureDiastolic) : null,
+      heartRate:        heartRate              != null ? Number(heartRate)              : null,
+      oxygenSaturation: oxygenSaturation       != null ? Number(oxygenSaturation)       : null,
+      temperature:      temperature            != null ? Number(temperature)            : null,
+      followUpRecommended: followUpRecommended ?? false,
+      age: patient.age,
+    });
+
+    console.log(`  → Determined: ${newStatus}`);
+
+    const oldStatus    = patient.status;
+    const statusChanged = newStatus !== oldStatus;
+
+    const record = new MedicalRecord({
+      patientId:   patient.id,
+      patientName: patient.name,
+      date, title, note, doctor,
+      recordType: recordType || 'General Checkup',
+      bloodPressureSystolic:  bloodPressureSystolic  != null ? Number(bloodPressureSystolic)  : null,
+      bloodPressureDiastolic: bloodPressureDiastolic != null ? Number(bloodPressureDiastolic) : null,
+      heartRate:        heartRate        != null ? Number(heartRate)        : null,
+      oxygenSaturation: oxygenSaturation != null ? Number(oxygenSaturation) : null,
+      temperature:      temperature      != null ? Number(temperature)      : null,
+      followUpRecommended: followUpRecommended ?? false,
+      determinedStatus: newStatus,
+    });
+    await record.save();
+
+    patient.lastVisit = date;
+    patient.status    = newStatus;
+    // Always raise an alert when a record is added — for ALL statuses including Stable.
+    // Pending doesn't get an alert (no vitals assessment yet).
+    patient.statusAlertDismissed = (newStatus === 'Pending');
+
+    await patient.save();
+    console.log(`  → Patient status: ${oldStatus} → ${newStatus} | alert raised: ${newStatus !== 'Pending'}\n`);
+
+    res.status(201).json({ record, updatedStatus: newStatus, statusChanged });
+  } catch (err) {
+    console.error('[Add Record Error]', err);
+    res.status(500).json({ message: 'Failed to add medical record' });
+  }
+});
+
+// Edit record
+app.put('/patients/:patientId/records/:recordId', async (req, res) => {
+  try {
+    const {
+      date, title, note, doctor, recordType,
+      bloodPressureSystolic, bloodPressureDiastolic,
+      heartRate, oxygenSaturation, temperature, followUpRecommended,
+    } = req.body;
+
+    const record = await MedicalRecord.findById(req.params.recordId);
+    if (!record) return res.status(404).json({ message: 'Record not found' });
+
+    const patient = await Patient.findOne({ id: req.params.patientId });
+    if (!patient) return res.status(404).json({ message: 'Patient not found' });
+
+    if (date)       record.date       = date;
+    if (title)      record.title      = title;
+    if (note)       record.note       = note;
+    if (doctor)     record.doctor     = doctor;
+    if (recordType) record.recordType = recordType;
+
+    record.bloodPressureSystolic  = bloodPressureSystolic  != null ? Number(bloodPressureSystolic)  : null;
+    record.bloodPressureDiastolic = bloodPressureDiastolic != null ? Number(bloodPressureDiastolic) : null;
+    record.heartRate        = heartRate        != null ? Number(heartRate)        : null;
+    record.oxygenSaturation = oxygenSaturation != null ? Number(oxygenSaturation) : null;
+    record.temperature      = temperature      != null ? Number(temperature)      : null;
+    record.followUpRecommended = followUpRecommended ?? false;
+    record.determinedStatus = determineStatus({
+      systolic: record.bloodPressureSystolic, diastolic: record.bloodPressureDiastolic,
+      heartRate: record.heartRate, oxygenSaturation: record.oxygenSaturation,
+      temperature: record.temperature, followUpRecommended: record.followUpRecommended,
+      age: patient.age,
+    });
+    await record.save();
+
+    const allRecords    = await MedicalRecord.find({ patientId: patient.id }).sort({ _id: -1 });
+    const newStatus     = recalculatePatientStatus(allRecords, patient.age);
+    const statusChanged = newStatus !== patient.status;
+
+    patient.status = newStatus;
+    patient.statusAlertDismissed = (newStatus === 'Pending');
+    await patient.save();
+
+    res.json({ record, updatedStatus: newStatus, statusChanged });
+  } catch (err) {
+    console.error('[Edit Record Error]', err);
+    res.status(500).json({ message: 'Failed to update record' });
+  }
+});
+
+// Delete record
+app.delete('/patients/:patientId/records/:recordId', async (req, res) => {
+  try {
+    const record = await MedicalRecord.findById(req.params.recordId);
+    if (!record) return res.status(404).json({ message: 'Record not found' });
+
+    const patient = await Patient.findOne({ id: req.params.patientId });
+    if (!patient) return res.status(404).json({ message: 'Patient not found' });
+
+    await MedicalRecord.findByIdAndDelete(req.params.recordId);
+
+    const remaining = await MedicalRecord.find({ patientId: patient.id }).sort({ _id: -1 });
+    const newStatus = recalculatePatientStatus(remaining, patient.age);
+
+    patient.status    = newStatus;
+    patient.lastVisit = remaining.length > 0 ? remaining[0].date : 'New Patient';
+    patient.statusAlertDismissed = true; // no alert on delete
+    await patient.save();
+
+    res.json({ message: 'Record deleted', updatedStatus: newStatus });
+  } catch (err) {
+    console.error('[Delete Record Error]', err);
+    res.status(500).json({ message: 'Failed to delete record' });
+  }
+});
+
+// Recent records
+app.get('/records/recent', async (_req, res) => {
+  try {
+    const records  = await MedicalRecord.find().sort({ _id: -1 });
+    const patients = await Patient.find();
+    const statusMap = Object.fromEntries(patients.map((p) => [p.id, p.status]));
+
+    res.json(records.map((r) => ({
+      _id: r._id,
+      patientId: r.patientId, patientName: r.patientName,
+      patientStatus: statusMap[r.patientId] || 'Pending',
+      date: r.date, title: r.title, note: r.note, doctor: r.doctor,
+      recordType: r.recordType,
+      bloodPressureSystolic:  r.bloodPressureSystolic,
+      bloodPressureDiastolic: r.bloodPressureDiastolic,
+      heartRate: r.heartRate, oxygenSaturation: r.oxygenSaturation,
+      temperature: r.temperature, determinedStatus: r.determinedStatus,
+      followUpRecommended: r.followUpRecommended,
+    })));
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load recent records' });
+  }
 });

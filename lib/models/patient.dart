@@ -2,7 +2,7 @@ class Patient {
   final String id;
   final String name;
   final String gender;
-  final int age;
+  final int    age;
   final String phone;
   final String address;
   final String status;
@@ -25,31 +25,23 @@ class Patient {
 
   factory Patient.fromJson(Map<String, dynamic> json) {
     return Patient(
-      id: json['id'] ?? '',
-      name: json['name'] ?? '',
-      gender: json['gender'] ?? '',
-      age: json['age'] ?? 0,
-      phone: json['phone'] ?? '',
-      address: json['address'] ?? '',
-      status: json['status'] ?? 'Stable',
-      bloodGroup: json['bloodGroup'] ?? 'Unknown',
+      id:           json['id']           ?? '',
+      name:         json['name']         ?? '',
+      gender:       json['gender']       ?? '',
+      age:          (json['age'] as num?)?.toInt() ?? 0,
+      phone:        json['phone']        ?? '',
+      address:      json['address']      ?? '',
+      status:       json['status']       ?? 'Pending', // fixed: was 'Stable'
+      bloodGroup:   json['bloodGroup']   ?? 'Unknown',
       primaryIssue: json['primaryIssue'] ?? '',
-      lastVisit: json['lastVisit'] ?? '',
+      lastVisit:    json['lastVisit']    ?? '',
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'gender': gender,
-      'age': age,
-      'phone': phone,
-      'address': address,
-      'status': status,
-      'bloodGroup': bloodGroup,
-      'primaryIssue': primaryIssue,
-      'lastVisit': lastVisit,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+        'id': id, 'name': name, 'gender': gender, 'age': age,
+        'phone': phone, 'address': address, 'status': status,
+        'bloodGroup': bloodGroup, 'primaryIssue': primaryIssue,
+        'lastVisit': lastVisit,
+      };
 }

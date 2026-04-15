@@ -23,30 +23,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> refreshDashboard() async {
-    setState(() {
-      futureStats = ApiService.fetchDashboardStats();
-    });
+    setState(() => futureStats = ApiService.fetchDashboardStats());
     await futureStats;
   }
 
-  Patient buildPatientFromMap(Map<String, dynamic> patientMap) {
-    return Patient(
-      id: patientMap['id'] ?? '',
-      name: patientMap['name'] ?? '',
-      gender: patientMap['gender'] ?? '',
-      age: patientMap['age'] ?? 0,
-      phone: patientMap['phone'] ?? '',
-      address: patientMap['address'] ?? '',
-      status: patientMap['status'] ?? 'Stable',
-      bloodGroup: patientMap['bloodGroup'] ?? 'Unknown',
-      primaryIssue: patientMap['primaryIssue'] ?? '',
-      lastVisit: patientMap['lastVisit'] ?? '',
-    );
+  Patient _buildPatient(Map<String, dynamic> m) => Patient(
+        id: m['id'] ?? '', name: m['name'] ?? '',
+        gender: m['gender'] ?? '', age: m['age'] ?? 0,
+        phone: m['phone'] ?? '', address: m['address'] ?? '',
+        status: m['status'] ?? 'Pending',
+        bloodGroup: m['bloodGroup'] ?? 'Unknown',
+        primaryIssue: m['primaryIssue'] ?? '',
+        lastVisit: m['lastVisit'] ?? '',
+      );
+
+  /// Dot colour for an alert card — reflects the severity of the alert type.
+  Color _alertDotColor(String type) {
+    if (type.contains('critical')) return const Color(0xFFE74C3C);
+    if (type.contains('followup') || type.contains('follow')) {
+      return const Color(0xFFF39C12);
+    }
+    return const Color(0xFF20A39E); // new patient / default
   }
 
-  void showAlertModal(BuildContext context, Map<String, dynamic> alert) {
+  void _showAlertModal(BuildContext context, Map<String, dynamic> alert) {
     final summaryItems = (alert['summaryItems'] as List?) ?? [];
-
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -54,8 +55,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: Text(
           alert['title'] ?? 'Alert',
           style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
+            fontWeight: FontWeight.bold, fontSize: 22,
             color: Theme.of(context).brightness == Brightness.dark
                 ? Colors.white
                 : const Color(0xFF12364F),
@@ -64,29 +64,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         content: SizedBox(
           width: double.maxFinite,
           child: summaryItems.isEmpty
-              ? Text(
-                  alert['message'] ?? '',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? const Color(0xFFB8B8B8)
-                        : const Color(0xFF6B7A8C),
-                  ),
-                )
+              ? Text(alert['message'] ?? '')
               : ListView.separated(
                   shrinkWrap: true,
                   itemCount: summaryItems.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final item = Map<String, dynamic>.from(summaryItems[index]);
+                  itemBuilder: (ctx, i) {
+                    final item       = Map<String, dynamic>.from(summaryItems[i]);
                     final patientMap = item['patient'] != null
                         ? Map<String, dynamic>.from(item['patient'])
                         : null;
-
                     return Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
+                        color: Theme.of(ctx).brightness == Brightness.dark
                             ? const Color(0xFF1A1A1A)
                             : const Color(0xFFF1F4F6),
                         borderRadius: BorderRadius.circular(16),
@@ -94,16 +85,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            item['title'] ?? '',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 17,
-                              color: Theme.of(context).brightness == Brightness.dark
-                                  ? Colors.white
-                                  : const Color(0xFF12364F),
-                            ),
-                          ),
+                          Text(item['title'] ?? '',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 17,
+                                color: Theme.of(ctx).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : const Color(0xFF12364F),
+                              )),
                           const SizedBox(height: 8),
                           if (patientMap != null) ...[
                             _ModalLine('Patient ID', '${patientMap['id'] ?? ''}'),
@@ -126,7 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     this.context,
                                     MaterialPageRoute(
                                       builder: (_) => PatientProfileScreen(
-                                        patient: buildPatientFromMap(patientMap),
+                                        patient: _buildPatient(patientMap),
                                       ),
                                     ),
                                   );
@@ -151,9 +139,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> dismissAlert(Map<String, dynamic> alert) async {
+  Future<void> _dismissAlert(Map<String, dynamic> alert) async {
     await ApiService.dismissAlert(
-      dismissType: alert['dismissType'],
+      dismissType: alert['dismissType'] ?? 'new_patient',
       patientIds: (alert['patientIds'] as List?) ?? [],
     );
     await refreshDashboard();
@@ -161,8 +149,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final themeProvider = Provider.of<ThemeProvider>(context);
+    final isDark         = Theme.of(context).brightness == Brightness.dark;
+    final themeProvider  = Provider.of<ThemeProvider>(context);
 
     return SafeArea(
       child: RefreshIndicator(
@@ -179,31 +167,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-
               if (snapshot.hasError) {
                 return Padding(
                   padding: const EdgeInsets.only(top: 150),
-                  child: Center(
-                    child: Text('Error: ${snapshot.error}'),
-                  ),
+                  child: Center(child: Text('Error: ${snapshot.error}')),
                 );
               }
 
-              final data = snapshot.data ?? {};
+              final data   = snapshot.data ?? {};
               final alerts = (data['alerts'] as List?) ?? [];
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Header row
                   _AnimatedSection(
                     delay: 0,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'MooshuHealth',
-                          style: Theme.of(context).textTheme.headlineLarge,
-                        ),
+                        Text('MooshuHealth',
+                            style: Theme.of(context).textTheme.headlineLarge),
                         IconButton(
                           icon: Icon(
                             themeProvider.isDarkMode
@@ -211,9 +195,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 : Icons.dark_mode,
                             color: isDark ? Colors.white : Colors.black,
                           ),
-                          onPressed: () {
-                            themeProvider.toggleTheme(!themeProvider.isDarkMode);
-                          },
+                          onPressed: () =>
+                              themeProvider.toggleTheme(!themeProvider.isDarkMode),
                         ),
                       ],
                     ),
@@ -222,64 +205,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     delay: 80,
                     child: Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Clinic dashboard overview',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
+                      child: Text('Clinic dashboard overview',
+                          style: Theme.of(context).textTheme.bodyMedium),
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  // Welcome card
                   _AnimatedSection(
                     delay: 140,
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF111111) : const Color(0xFF1A2B34),
+                        color: isDark
+                            ? const Color(0xFF111111)
+                            : const Color(0xFF1A2B34),
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(isDark ? 0.25 : 0.08),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
                       ),
                       child: const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Good morning, Deinma',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                          Text('Good morning, Deinma',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold)),
                           SizedBox(height: 8),
-                          Text(
-                            'Your patient summary for today is updated.',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 15,
-                            ),
-                          ),
+                          Text('Your patient summary for today is updated.',
+                              style: TextStyle(color: Colors.white70, fontSize: 15)),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
+
+                  // Metrics title
                   _AnimatedSection(
                     delay: 200,
-                    child: Text(
-                      'Patient Metrics',
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineLarge
-                          ?.copyWith(fontSize: 22),
-                    ),
+                    child: Text('Patient Metrics',
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineLarge
+                            ?.copyWith(fontSize: 22)),
                   ),
                   const SizedBox(height: 14),
+
+                  // Stat grid — 7 cards in 2-column layout
                   GridView.count(
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisCount: 2,
@@ -299,26 +271,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _AnimatedSection(
                         delay: 320,
                         child: StatCard(
-                          title: 'Female',
-                          value: '${data['femaleCount'] ?? 0}',
-                          color: const Color.fromARGB(255, 255, 0, 170),
+                          title: 'Pending Assessment',
+                          value: '${data['pendingCount'] ?? 0}',
+                          color: const Color(0xFF9E9E9E), // grey
                         ),
                       ),
                       _AnimatedSection(
                         delay: 380,
                         child: StatCard(
-                          title: 'Male',
-                          value: '${data['maleCount'] ?? 0}',
-                          color: const Color.fromARGB(255, 2, 44, 116),
+                          title: 'Critical',
+                          value: '${data['criticalCount'] ?? 0}',
+                          color: const Color(0xFFE74C3C),
                         ),
                       ),
                       _AnimatedSection(
                         delay: 440,
                         child: StatCard(
-                          title: 'Critical',
-                          value: '${data['criticalCount'] ?? 0}',
-                          color: const Color.fromARGB(255, 255, 0, 21),
-
+                          title: 'Follow-up',
+                          value: '${data['followUpCount'] ?? 0}',
+                          color: const Color(0xFFF39C12),
                         ),
                       ),
                       _AnimatedSection(
@@ -326,34 +297,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         child: StatCard(
                           title: 'Stable',
                           value: '${data['stableCount'] ?? 0}',
-                          color: const Color.fromARGB(255, 0, 255, 98),
+                          color: const Color(0xFF20A39E),
                         ),
                       ),
                       _AnimatedSection(
                         delay: 560,
                         child: StatCard(
-                          title: 'Follow-up',
-                          value: '${data['followUpCount'] ?? 0}',
-                          color: const Color.fromARGB(255, 252, 206, 0),
+                          title: 'Female',
+                          value: '${data['femaleCount'] ?? 0}',
+                          color: const Color.fromARGB(255, 255, 0, 170),
+                        ),
+                      ),
+                      _AnimatedSection(
+                        delay: 620,
+                        child: StatCard(
+                          title: 'Male',
+                          value: '${data['maleCount'] ?? 0}',
+                          color: const Color.fromARGB(255, 2, 44, 116),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
+
+                  // Alerts title
                   _AnimatedSection(
-                    delay: 620,
-                    child: Text(
-                      'Today\'s Alerts',
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineLarge
-                          ?.copyWith(fontSize: 22),
-                    ),
+                    delay: 680,
+                    child: Text("Today's Alerts",
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineLarge
+                            ?.copyWith(fontSize: 22)),
                   ),
                   const SizedBox(height: 14),
+
                   if (alerts.isEmpty)
                     _AnimatedSection(
-                      delay: 680,
+                      delay: 720,
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(18),
@@ -375,11 +355,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Column(
                       children: List.generate(alerts.length, (index) {
                         final alert = Map<String, dynamic>.from(alerts[index]);
-                        final title = alert['title'] ?? '';
-                        final message = alert['message'] ?? '';
+                        final dotColor = _alertDotColor(
+                            (alert['type'] ?? '').toString().toLowerCase());
 
                         return _AnimatedSection(
-                          delay: 700 + (index * 70),
+                          delay: 740 + (index * 70),
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: Dismissible(
@@ -394,12 +374,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 ),
                                 child: const Icon(Icons.delete, color: Colors.white),
                               ),
-                              onDismissed: (_) async {
-                                await dismissAlert(alert);
-                              },
+                              onDismissed: (_) async => _dismissAlert(alert),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(20),
-                                onTap: () => showAlertModal(context, alert),
+                                onTap: () => _showAlertModal(context, alert),
                                 child: Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(18),
@@ -416,26 +394,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      const CircleAvatar(
-                                        radius: 8,
-                                        backgroundColor: Color(0xFF1F8A70),
-                                      ),
+                                      CircleAvatar(radius: 8, backgroundColor: dotColor),
                                       const SizedBox(width: 14),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              title,
+                                              alert['title'] ?? '',
                                               style: TextStyle(
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 18,
-                                                color: isDark ? Colors.white : const Color(0xFF12364F),
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF12364F),
                                               ),
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              message,
+                                              alert['message'] ?? '',
                                               style: TextStyle(
                                                 color: isDark
                                                     ? const Color(0xFFB8B8B8)
@@ -468,13 +445,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _ModalLine extends StatelessWidget {
   final String label;
   final String value;
-
   const _ModalLine(this.label, this.value);
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: RichText(
@@ -501,12 +476,8 @@ class _ModalLine extends StatelessWidget {
 
 class _AnimatedSection extends StatefulWidget {
   final Widget child;
-  final int delay;
-
-  const _AnimatedSection({
-    required this.child,
-    required this.delay,
-  });
+  final int    delay;
+  const _AnimatedSection({required this.child, required this.delay});
 
   @override
   State<_AnimatedSection> createState() => _AnimatedSectionState();
@@ -518,26 +489,19 @@ class _AnimatedSectionState extends State<_AnimatedSection> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(Duration(milliseconds: widget.delay), () {
-      if (mounted) {
-        setState(() {
-          visible = true;
-        });
-      }
-    });
+    Future.delayed(Duration(milliseconds: widget.delay),
+        () { if (mounted) setState(() => visible = true); });
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 450),
-      opacity: visible ? 1 : 0,
-      child: AnimatedSlide(
+  Widget build(BuildContext context) => AnimatedOpacity(
         duration: const Duration(milliseconds: 450),
-        offset: visible ? Offset.zero : const Offset(0, 0.05),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
-    );
-  }
+        opacity: visible ? 1 : 0,
+        child: AnimatedSlide(
+          duration: const Duration(milliseconds: 450),
+          offset: visible ? Offset.zero : const Offset(0, 0.05),
+          curve: Curves.easeOut,
+          child: widget.child,
+        ),
+      );
 }

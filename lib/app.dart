@@ -40,27 +40,34 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
 
-  final List<Widget> _screens = const [
-    DashboardScreen(),
-    PatientsScreen(),
-    MedicalRecordsPlaceholderScreen(),
-    AddPatientScreen(),
-  ];
-
-  void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
+  // Build each screen fresh on every tab switch so data always re-fetches.
+  // This ensures the patients list and dashboard always show the latest status
+  // after records are added. Fine for a school-scale project.
+  Widget _buildScreen(int index) {
+    switch (index) {
+      case 0:
+        return const DashboardScreen();
+      case 1:
+        return const PatientsScreen();
+      case 2:
+        return const MedicalRecordsPlaceholderScreen();
+      case 3:
+        return const AddPatientScreen();
+      default:
+        return const DashboardScreen();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _screens[_selectedIndex],
+      body: _buildScreen(_selectedIndex),
       bottomNavigationBar: NavigationBar(
         height: 74,
         selectedIndex: _selectedIndex,
-        onDestinationSelected: _onItemTapped,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),

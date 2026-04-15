@@ -31,13 +31,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
   List<Patient> filterPatients(List<Patient> patients) {
     if (searchText.trim().isEmpty) return patients;
-
     final query = searchText.toLowerCase().trim();
-
-    return patients.where((patient) {
-      return patient.name.toLowerCase().contains(query) ||
-          patient.id.toLowerCase().contains(query) ||
-          patient.phone.toLowerCase().contains(query);
+    return patients.where((p) {
+      return p.name.toLowerCase().contains(query) ||
+          p.id.toLowerCase().contains(query) ||
+          p.phone.toLowerCase().contains(query);
     }).toList();
   }
 
@@ -55,20 +53,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _AnimatedSection(
-              delay: 0,
-              child: _PatientsHeader(),
-            ),
+            const _AnimatedSection(delay: 0, child: _PatientsHeader()),
             const SizedBox(height: 16),
             _AnimatedSection(
               delay: 80,
               child: TextField(
                 controller: searchController,
-                onChanged: (value) {
-                  setState(() {
-                    searchText = value;
-                  });
-                },
+                onChanged: (value) => setState(() => searchText = value),
                 decoration: InputDecoration(
                   hintText: 'Search by name, ID, or phone',
                   prefixIcon: const Icon(Icons.search),
@@ -77,9 +68,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             searchController.clear();
-                            setState(() {
-                              searchText = '';
-                            });
+                            setState(() => searchText = '');
                           },
                         )
                       : null,
@@ -100,17 +89,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator());
                   }
-
                   if (snapshot.hasError) {
-                    return Center(
-                      child: Text('Error: ${snapshot.error}'),
-                    );
+                    return Center(child: Text('Error: ${snapshot.error}'));
                   }
 
-                  final allPatients = snapshot.data ?? [];
-                  final filteredPatients = filterPatients(allPatients);
+                  final all      = snapshot.data ?? [];
+                  final filtered = filterPatients(all);
 
-                  if (filteredPatients.isEmpty) {
+                  if (filtered.isEmpty) {
                     return RefreshIndicator(
                       onRefresh: refreshPatients,
                       child: ListView(
@@ -127,11 +113,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     onRefresh: refreshPatients,
                     child: ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: filteredPatients.length,
+                      itemCount: filtered.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
-                        final patient = filteredPatients[index];
-
+                        final patient = filtered[index];
                         return _AnimatedSection(
                           delay: 120 + (index * 50),
                           child: PatientCard(
@@ -141,17 +126,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
                             status: patient.status,
                             note: 'Last visit: ${patient.lastVisit}',
                             onTap: () async {
-                              final deleted = await Navigator.push(
+                              // Always refresh when returning from a patient's
+                              // profile — the status may have changed after a
+                              // medical record was added.
+                              await Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) =>
                                       PatientProfileScreen(patient: patient),
                                 ),
                               );
-
-                              if (deleted == true) {
-                                refreshPatients();
-                              }
+                              // Refresh regardless of what happened inside
+                              refreshPatients();
                             },
                           ),
                         );
@@ -176,15 +162,10 @@ class _PatientsHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Patients',
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
+        Text('Patients', style: Theme.of(context).textTheme.headlineLarge),
         const SizedBox(height: 4),
-        Text(
-          'All registered patients',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
+        Text('All registered patients',
+            style: Theme.of(context).textTheme.bodyMedium),
       ],
     );
   }
@@ -193,11 +174,7 @@ class _PatientsHeader extends StatelessWidget {
 class _AnimatedSection extends StatefulWidget {
   final Widget child;
   final int delay;
-
-  const _AnimatedSection({
-    required this.child,
-    required this.delay,
-  });
+  const _AnimatedSection({required this.child, required this.delay});
 
   @override
   State<_AnimatedSection> createState() => _AnimatedSectionState();
@@ -210,11 +187,7 @@ class _AnimatedSectionState extends State<_AnimatedSection> {
   void initState() {
     super.initState();
     Future.delayed(Duration(milliseconds: widget.delay), () {
-      if (mounted) {
-        setState(() {
-          visible = true;
-        });
-      }
+      if (mounted) setState(() => visible = true);
     });
   }
 
