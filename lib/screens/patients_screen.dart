@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/patient.dart';
 import '../services/api_service.dart';
 import '../widgets/patient_card.dart';
+import '../widgets/empty_state.dart';
 import 'patient_profile_screen.dart';
 
 class PatientsScreen extends StatefulWidget {
@@ -23,20 +24,17 @@ class _PatientsScreenState extends State<PatientsScreen> {
   }
 
   Future<void> refreshPatients() async {
-    setState(() {
-      futurePatients = ApiService.fetchPatients();
-    });
+    setState(() => futurePatients = ApiService.fetchPatients());
     await futurePatients;
   }
 
   List<Patient> filterPatients(List<Patient> patients) {
     if (searchText.trim().isEmpty) return patients;
-    final query = searchText.toLowerCase().trim();
-    return patients.where((p) {
-      return p.name.toLowerCase().contains(query) ||
-          p.id.toLowerCase().contains(query) ||
-          p.phone.toLowerCase().contains(query);
-    }).toList();
+    final q = searchText.toLowerCase().trim();
+    return patients.where((p) =>
+        p.name.toLowerCase().contains(q) ||
+        p.id.toLowerCase().contains(q) ||
+        p.phone.toLowerCase().contains(q)).toList();
   }
 
   @override
@@ -59,7 +57,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
               delay: 80,
               child: TextField(
                 controller: searchController,
-                onChanged: (value) => setState(() => searchText = value),
+                onChanged: (v) => setState(() => searchText = v),
                 decoration: InputDecoration(
                   hintText: 'Search by name, ID, or phone',
                   prefixIcon: const Icon(Icons.search),
@@ -69,15 +67,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           onPressed: () {
                             searchController.clear();
                             setState(() => searchText = '');
-                          },
-                        )
+                          })
                       : null,
                   filled: true,
                   fillColor: Theme.of(context).cardColor,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
-                  ),
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none),
                 ),
               ),
             ),
@@ -96,14 +92,37 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   final all      = snapshot.data ?? [];
                   final filtered = filterPatients(all);
 
+                  // ── Empty states ───────────────────────────────────────────
+                  if (all.isEmpty) {
+                    return RefreshIndicator(
+                      onRefresh: refreshPatients,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 80),
+                          EmptyState(
+                            icon: Icons.person_add_alt_rounded,
+                            title: 'No Patients Yet',
+                            message:
+                                'Tap the Add Patient tab below to register your first patient.',
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
                   if (filtered.isEmpty) {
                     return RefreshIndicator(
                       onRefresh: refreshPatients,
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: const [
-                          SizedBox(height: 180),
-                          Center(child: Text('No matching patients found.')),
+                          SizedBox(height: 80),
+                          EmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: 'No Results Found',
+                            message: 'Try a different name, ID, or phone number.',
+                          ),
                         ],
                       ),
                     );
@@ -126,9 +145,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
                             status: patient.status,
                             note: 'Last visit: ${patient.lastVisit}',
                             onTap: () async {
-                              // Always refresh when returning from a patient's
-                              // profile — the status may have changed after a
-                              // medical record was added.
                               await Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -136,7 +152,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
                                       PatientProfileScreen(patient: patient),
                                 ),
                               );
-                              // Refresh regardless of what happened inside
                               refreshPatients();
                             },
                           ),
@@ -156,52 +171,33 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
 class _PatientsHeader extends StatelessWidget {
   const _PatientsHeader();
-
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Patients', style: Theme.of(context).textTheme.headlineLarge),
-        const SizedBox(height: 4),
-        Text('All registered patients',
-            style: Theme.of(context).textTheme.bodyMedium),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Patients', style: Theme.of(context).textTheme.headlineLarge),
+          const SizedBox(height: 4),
+          Text('All registered patients', style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      );
 }
 
 class _AnimatedSection extends StatefulWidget {
-  final Widget child;
-  final int delay;
+  final Widget child; final int delay;
   const _AnimatedSection({required this.child, required this.delay});
-
-  @override
-  State<_AnimatedSection> createState() => _AnimatedSectionState();
+  @override State<_AnimatedSection> createState() => _AnimatedSectionState();
 }
-
 class _AnimatedSectionState extends State<_AnimatedSection> {
   bool visible = false;
-
-  @override
-  void initState() {
+  @override void initState() {
     super.initState();
-    Future.delayed(Duration(milliseconds: widget.delay), () {
-      if (mounted) setState(() => visible = true);
-    });
+    Future.delayed(Duration(milliseconds: widget.delay),
+        () { if (mounted) setState(() => visible = true); });
   }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 450),
-      opacity: visible ? 1 : 0,
-      child: AnimatedSlide(
-        duration: const Duration(milliseconds: 450),
+  @override Widget build(BuildContext context) => AnimatedOpacity(
+    duration: const Duration(milliseconds: 450), opacity: visible ? 1 : 0,
+    child: AnimatedSlide(duration: const Duration(milliseconds: 450),
         offset: visible ? Offset.zero : const Offset(0, 0.05),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
-    );
-  }
+        curve: Curves.easeOut, child: widget.child),
+  );
 }

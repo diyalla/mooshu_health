@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/medical_record.dart';
 import '../services/api_service.dart';
+import '../widgets/empty_state.dart';
 import 'record_detail_modal.dart';
 
 class MedicalRecordsPlaceholderScreen extends StatefulWidget {
@@ -43,6 +44,24 @@ class _MedicalRecordsPlaceholderScreenState
     super.dispose();
   }
 
+  Color _statusColor(String s) {
+    switch (s) {
+      case 'Critical':  return const Color(0xFFE74C3C);
+      case 'Follow-up': return const Color(0xFFF39C12);
+      case 'Pending':   return const Color(0xFF9E9E9E);
+      default:          return const Color(0xFF20A39E);
+    }
+  }
+
+  Color _statusBg(String s) {
+    switch (s) {
+      case 'Critical':  return const Color(0xFFFDEBEC);
+      case 'Follow-up': return const Color(0xFFFEF3E2);
+      case 'Pending':   return const Color(0xFFF0F0F0);
+      default:          return const Color(0xFFE8F5EE);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -72,9 +91,8 @@ class _MedicalRecordsPlaceholderScreenState
                   filled: true,
                   fillColor: Theme.of(context).cardColor,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
-                  ),
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none),
                 ),
               ),
             ),
@@ -88,29 +106,32 @@ class _MedicalRecordsPlaceholderScreenState
                   }
                   if (snapshot.hasError) {
                     return Center(
-                        child: Text('Error loading records:\n${snapshot.error}',
+                        child: Text('Error: ${snapshot.error}',
                             textAlign: TextAlign.center));
                   }
 
-                  final records  = _filter(snapshot.data ?? []);
-                  final critical = records.where((r) => r.patientStatus == 'Critical').toList();
-                  final followUp = records.where((r) => r.patientStatus == 'Follow-up').toList();
-                  final stable   = records.where((r) => r.patientStatus == 'Stable').toList();
-                  // Pending patients shouldn't appear in recent records
-                  // (they have no records yet), but guard just in case
-                  final other    = records.where((r) =>
+                  final all     = _filter(snapshot.data ?? []);
+                  final critical = all.where((r) => r.patientStatus == 'Critical').toList();
+                  final followUp = all.where((r) => r.patientStatus == 'Follow-up').toList();
+                  final stable   = all.where((r) => r.patientStatus == 'Stable').toList();
+                  final other    = all.where((r) =>
                       r.patientStatus != 'Critical' &&
                       r.patientStatus != 'Follow-up' &&
                       r.patientStatus != 'Stable').toList();
 
-                  if (records.isEmpty) {
+                  if (all.isEmpty) {
                     return RefreshIndicator(
                       onRefresh: _refresh,
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: const [
-                          SizedBox(height: 180),
-                          Center(child: Text('No matching records found.')),
+                          SizedBox(height: 80),
+                          EmptyState(
+                            icon: Icons.medical_services_outlined,
+                            title: 'No Records Yet',
+                            message:
+                                'Open a patient profile and add a medical record to see activity here.',
+                          ),
                         ],
                       ),
                     );
@@ -138,95 +159,79 @@ class _MedicalRecordsPlaceholderScreenState
     );
   }
 
-  Widget _section(
-      String title, List<MedicalRecord> records, Color color, int startDelay) {
+  Widget _section(String title, List<MedicalRecord> records, Color color, int startDelay) {
     if (records.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _AnimatedSection(
           delay: startDelay,
-          child: _SectionHeader(title: title, color: color),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(children: [
+              CircleAvatar(radius: 6, backgroundColor: color),
+              const SizedBox(width: 10),
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white : const Color(0xFF12364F))),
+            ]),
+          ),
         ),
-        const SizedBox(height: 12),
         ...records.asMap().entries.map((e) => _AnimatedSection(
-              delay: startDelay + 40 + e.key * 50,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: _RecordCard(record: e.value),
-              ),
-            )),
-        const SizedBox(height: 16),
+          delay: startDelay + 40 + e.key * 50,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _RecordCard(
+              record: e.value,
+              statusColor: _statusColor(e.value.patientStatus),
+              statusBg: _statusBg(e.value.patientStatus),
+              onTap: () => showRecordDetailModal(context, e.value),
+            ),
+          ),
+        )),
+        const SizedBox(height: 8),
       ],
     );
   }
 }
 
-// ── Record card ───────────────────────────────────────────────────────────────
-
 class _RecordCard extends StatelessWidget {
   final MedicalRecord record;
-  const _RecordCard({required this.record});
-
-  Color _statusColor(String s) {
-    switch (s) {
-      case 'Critical':  return const Color(0xFFE74C3C);
-      case 'Follow-up': return const Color(0xFFF39C12);
-      case 'Pending':   return const Color(0xFF9E9E9E);
-      default:          return const Color(0xFF20A39E);
-    }
-  }
-
-  Color _statusBg(String s) {
-    switch (s) {
-      case 'Critical':  return const Color(0xFFFDEBEC);
-      case 'Follow-up': return const Color(0xFFFEF3E2);
-      case 'Pending':   return const Color(0xFFF0F0F0);
-      default:          return const Color(0xFFE8F5EE);
-    }
-  }
+  final Color statusColor, statusBg;
+  final VoidCallback onTap;
+  const _RecordCard({required this.record, required this.statusColor,
+      required this.statusBg, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final isDark      = Theme.of(context).brightness == Brightness.dark;
-    final status      = record.patientStatus;
-    final statusColor = _statusColor(status);
-
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Theme.of(context).cardColor,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
-        onTap: () => showRecordDetailModal(context, record),
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Patient name badge
               if (record.patientName.isNotEmpty)
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? statusColor.withOpacity(0.2)
-                        : _statusBg(status),
+                    color: isDark ? statusColor.withOpacity(0.2) : statusBg,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(record.patientName,
-                      style: TextStyle(
-                          color: statusColor,
-                          fontSize: 13,
+                      style: TextStyle(color: statusColor, fontSize: 13,
                           fontWeight: FontWeight.bold)),
                 ),
-              // Date chip
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF2A2A2A)
-                      : const Color(0xFFE8ECEF),
+                  color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE8ECEF),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(record.date,
@@ -245,9 +250,7 @@ class _RecordCard extends StatelessWidget {
               Text(record.note,
                   maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isDark
-                        ? const Color(0xFFB8B8B8)
-                        : const Color(0xFF6B7A8C),
+                    color: isDark ? const Color(0xFFB8B8B8) : const Color(0xFF6B7A8C),
                     fontSize: 15, height: 1.4,
                   )),
               const SizedBox(height: 14),
@@ -262,8 +265,7 @@ class _RecordCard extends StatelessWidget {
                   Text('Tap to view',
                       style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
                   const SizedBox(width: 4),
-                  Icon(Icons.chevron_right_rounded,
-                      size: 16, color: Colors.grey.shade400),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: Colors.grey.shade400),
                 ],
               ),
             ],
@@ -274,70 +276,36 @@ class _RecordCard extends StatelessWidget {
   }
 }
 
-// ── Supporting widgets ────────────────────────────────────────────────────────
-
 class _Header extends StatelessWidget {
   const _Header();
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Recent Records',
-              style: Theme.of(context).textTheme.headlineLarge),
-          const SizedBox(height: 4),
-          Text('Latest medical activity across all patients',
-              style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      );
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title; final Color color;
-  const _SectionHeader({required this.title, required this.color});
-
-  @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          CircleAvatar(radius: 6, backgroundColor: color),
-          const SizedBox(width: 10),
-          Text(title,
-              style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.bold,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white
-                    : const Color(0xFF12364F),
-              )),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Recent Records', style: Theme.of(context).textTheme.headlineLarge),
+      const SizedBox(height: 4),
+      Text('Latest medical activity across all patients',
+          style: Theme.of(context).textTheme.bodyMedium),
+    ],
+  );
 }
 
 class _AnimatedSection extends StatefulWidget {
   final Widget child; final int delay;
   const _AnimatedSection({required this.child, required this.delay});
-
-  @override
-  State<_AnimatedSection> createState() => _AnimatedSectionState();
+  @override State<_AnimatedSection> createState() => _AnimatedSectionState();
 }
-
 class _AnimatedSectionState extends State<_AnimatedSection> {
   bool visible = false;
-
-  @override
-  void initState() {
+  @override void initState() {
     super.initState();
     Future.delayed(Duration(milliseconds: widget.delay),
         () { if (mounted) setState(() => visible = true); });
   }
-
-  @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-        duration: const Duration(milliseconds: 450),
-        opacity: visible ? 1 : 0,
-        child: AnimatedSlide(
-          duration: const Duration(milliseconds: 450),
-          offset: visible ? Offset.zero : const Offset(0, 0.05),
-          curve: Curves.easeOut,
-          child: widget.child,
-        ),
-      );
+  @override Widget build(BuildContext context) => AnimatedOpacity(
+    duration: const Duration(milliseconds: 450), opacity: visible ? 1 : 0,
+    child: AnimatedSlide(duration: const Duration(milliseconds: 450),
+        offset: visible ? Offset.zero : const Offset(0, 0.05),
+        curve: Curves.easeOut, child: widget.child),
+  );
 }

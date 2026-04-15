@@ -1,5 +1,5 @@
 // Unit tests for StatusUtils.determineStatus()
-// Run with:  flutter test test/status_utils_test.dart
+// Run with:  flutter test test/status_utils_test.dart --reporter expanded
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooshu_health/utils/status_utils.dart';
@@ -110,10 +110,7 @@ void main() {
     });
 
     test('followUpRecommended flag alone → Follow-up', () {
-      expect(
-        StatusUtils.determineStatus(followUpRecommended: true),
-        StatusUtils.followUp,
-      );
+      expect(StatusUtils.determineStatus(followUpRecommended: true), StatusUtils.followUp);
     });
 
     test('normal vitals + followUpRecommended → Follow-up', () {
@@ -128,7 +125,7 @@ void main() {
     });
   });
 
-  // ── Age-aware logic ────────────────────────────────────────────────────────
+  // ── Age-aware thresholds ───────────────────────────────────────────────────
   group('StatusUtils — Age-aware thresholds', () {
     test('age 65: BP 132/88 → Follow-up (elderly BP threshold is 130)', () {
       expect(
@@ -144,7 +141,7 @@ void main() {
       );
     });
 
-    test('age 80+: any vitals → Follow-up regardless', () {
+    test('age 80+: any vitals → Follow-up regardless of values', () {
       expect(
         StatusUtils.determineStatus(
           systolic: 118, diastolic: 76, heartRate: 70,
@@ -155,12 +152,8 @@ void main() {
       );
     });
 
-    test('age 80+ with no vitals → Stable (no vitals = nothing to flag)', () {
-      // veryElderly rule only applies when hasAnyVital is true
-      expect(
-        StatusUtils.determineStatus(age: 80),
-        StatusUtils.stable,
-      );
+    test('age 80+ with no vitals → Stable (veryElderly rule only applies when vitals are present)', () {
+      expect(StatusUtils.determineStatus(age: 80), StatusUtils.stable);
     });
 
     test('Critical threshold unchanged for elderly', () {
@@ -168,6 +161,103 @@ void main() {
         StatusUtils.determineStatus(systolic: 185, age: 70),
         StatusUtils.critical,
       );
+    });
+  });
+
+  // ── STATUS IS BASED ON MOST RECENT RECORD ONLY ────────────────────────────
+  //
+  // The server calls determineStatus() on each record individually and stores
+  // the result in determinedStatus. When recalculating a patient's overall
+  // status, it calls determineStatus() only on the MOST RECENT record.
+  //
+  // These tests verify that determineStatus() is stateless and pure:
+  // the same inputs always produce the same output, and a previous call with
+  // critical vitals has zero effect on the result of a later call with stable vitals.
+  //
+  // Scenario being tested:
+  //   Week 1 — patient has crisis: BP 195/125 → Critical
+  //   Week 2 — patient recovers:  BP 118/76  → Stable
+  //   Expected patient status: Stable (based on the MOST RECENT record)
+  //
+  group('StatusUtils — most recent record determines status (stateless)', () {
+    test('stable vitals return Stable even if critical vitals were evaluated before', () {
+      // Simulate "last week's" critical record
+      final lastWeek = StatusUtils.determineStatus(
+        systolic: 195, diastolic: 125, heartRate: 135,
+        oxygenSaturation: 87.0, temperature: 40.2,
+      );
+      expect(lastWeek, StatusUtils.critical);
+
+      // Simulate "today's" stable record — must return Stable, not Critical
+      final today = StatusUtils.determineStatus(
+        systolic: 118, diastolic: 76, heartRate: 70,
+        oxygenSaturation: 98.0, temperature: 36.7,
+      );
+      expect(today, StatusUtils.stable);
+      expect(today, isNot(StatusUtils.critical));
+    });
+
+    test('critical vitals return Critical even if stable vitals were evaluated before', () {
+      // A patient was stable before
+      final before = StatusUtils.determineStatus(
+        systolic: 118, diastolic: 76, heartRate: 70,
+      );
+      expect(before, StatusUtils.stable);
+
+      // New record shows crisis — must return Critical
+      final now = StatusUtils.determineStatus(
+        systolic: 200, diastolic: 130,
+      );
+      expect(now, StatusUtils.critical);
+    });
+
+    test('follow-up vitals return Follow-up after a Critical record', () {
+      // Previous record: Critical
+      final prev = StatusUtils.determineStatus(systolic: 195, diastolic: 125);
+      expect(prev, StatusUtils.critical);
+
+      // Most recent record: elevated but not critical
+      final latest = StatusUtils.determineStatus(systolic: 148, diastolic: 94);
+      expect(latest, StatusUtils.followUp);
+      expect(latest, isNot(StatusUtils.critical));
+    });
+
+    test('stable vitals return Stable after a Follow-up record', () {
+      final prev = StatusUtils.determineStatus(systolic: 148, diastolic: 94,
+          followUpRecommended: true);
+      expect(prev, StatusUtils.followUp);
+
+      final latest = StatusUtils.determineStatus(systolic: 118, diastolic: 76,
+          heartRate: 68, oxygenSaturation: 99.0, temperature: 36.5);
+      expect(latest, StatusUtils.stable);
+    });
+
+    test('function is deterministic — same inputs always produce same output', () {
+      // Calling with identical vitals multiple times must always return the same result
+      final result1 = StatusUtils.determineStatus(
+          systolic: 120, diastolic: 80, heartRate: 72);
+      final result2 = StatusUtils.determineStatus(
+          systolic: 120, diastolic: 80, heartRate: 72);
+      final result3 = StatusUtils.determineStatus(
+          systolic: 120, diastolic: 80, heartRate: 72);
+
+      expect(result1, StatusUtils.stable);
+      expect(result1, result2);
+      expect(result2, result3);
+    });
+
+    test('no carry-over: evaluating 10 critical records then stable still returns Stable', () {
+      // Simulate a patient with many historical critical records
+      for (int i = 0; i < 10; i++) {
+        StatusUtils.determineStatus(systolic: 195, diastolic: 125, heartRate: 135);
+      }
+
+      // The most recent (11th) record is stable — status must be Stable
+      final mostRecent = StatusUtils.determineStatus(
+        systolic: 118, diastolic: 76, heartRate: 70,
+        oxygenSaturation: 98.5, temperature: 36.8,
+      );
+      expect(mostRecent, StatusUtils.stable);
     });
   });
 

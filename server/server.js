@@ -50,22 +50,30 @@ function determineStatus({
   return 'Stable';
 }
 
+// ─── CHANGED: uses MOST RECENT record only ────────────────────────────────────
+//
+// Previous behaviour: took the most severe status across ALL records.
+//   → A Critical record from last month kept the patient Critical forever.
+//
+// New behaviour: status = what the most recent record says.
+//   → A patient who was Critical last week but has stable vitals today is Stable.
+//
+// records must be sorted newest-first: .sort({ _id: -1 })
+//
 function recalculatePatientStatus(records, age) {
   if (!records || records.length === 0) return 'Pending';
-  const statuses = records.map((r) =>
-    determineStatus({
-      systolic:         r.bloodPressureSystolic,
-      diastolic:        r.bloodPressureDiastolic,
-      heartRate:        r.heartRate,
-      oxygenSaturation: r.oxygenSaturation,
-      temperature:      r.temperature,
-      followUpRecommended: r.followUpRecommended,
-      age,
-    }),
-  );
-  if (statuses.includes('Critical'))  return 'Critical';
-  if (statuses.includes('Follow-up')) return 'Follow-up';
-  return 'Stable';
+
+  const mostRecent = records[0]; // newest record (highest _id)
+
+  return determineStatus({
+    systolic:            mostRecent.bloodPressureSystolic,
+    diastolic:           mostRecent.bloodPressureDiastolic,
+    heartRate:           mostRecent.heartRate,
+    oxygenSaturation:    mostRecent.oxygenSaturation,
+    temperature:         mostRecent.temperature,
+    followUpRecommended: mostRecent.followUpRecommended,
+    age,
+  });
 }
 
 // ─── Schemas ──────────────────────────────────────────────────────────────────
@@ -106,27 +114,41 @@ const Patient       = mongoose.model('Patient',       patientSchema);
 const MedicalRecord = mongoose.model('MedicalRecord', medicalRecordSchema);
 
 // ─── Startup migration ────────────────────────────────────────────────────────
+// Runs once on boot. Fixes two things:
+//   1. Patients with no records that were saved as 'Stable' → 'Pending'
+//   2. Patients whose stored status doesn't match their most recent record
+//      (catches anyone affected by the old "most severe" logic)
 
 async function runStartupMigration() {
   try {
-    console.log('[Migration] Checking patients with incorrect default status...');
-    const stablePatients = await Patient.find({ status: 'Stable' });
+    console.log('[Migration] Recalculating patient statuses from most recent record…');
+    const patients = await Patient.find();
     let fixed = 0;
-    for (const patient of stablePatients) {
-      const count = await MedicalRecord.countDocuments({ patientId: patient.id });
-      if (count === 0) {
-        patient.status = 'Pending';
+
+    for (const patient of patients) {
+      const records = await MedicalRecord
+        .find({ patientId: patient.id })
+        .sort({ _id: -1 }); // newest first
+
+      const correctStatus = recalculatePatientStatus(records, patient.age);
+
+      if (patient.status !== correctStatus) {
+        console.log(`  ${patient.name}: ${patient.status} → ${correctStatus}`);
+        patient.status = correctStatus;
         await patient.save();
         fixed++;
       }
     }
+
     console.log(fixed > 0
-      ? `[Migration] Fixed ${fixed} patient(s) to Pending.`
-      : '[Migration] No patients needed fixing.');
+      ? `[Migration] Done — updated ${fixed} patient(s).`
+      : '[Migration] All statuses already correct.');
   } catch (err) {
     console.error('[Migration] Error:', err.message);
   }
 }
+
+// ─── Connect & start ──────────────────────────────────────────────────────────
 
 mongoose
   .connect(MONGODB_URI)
@@ -134,20 +156,24 @@ mongoose
     console.log('✅ Connected to MongoDB Atlas');
     await runStartupMigration();
     app.listen(PORT, '0.0.0.0', () =>
-      console.log(`✅ Server v2.1 running on http://0.0.0.0:${PORT}`),
+      console.log(`✅ Server v2.2 running on http://0.0.0.0:${PORT}`),
     );
   })
   .catch((err) => console.error('MongoDB connection error:', err));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
-app.get('/', (_req, res) => res.send('MooshuHealth API v2.1'));
+app.get('/', (_req, res) => res.send('MooshuHealth API v2.2'));
 
 app.get('/version', (_req, res) => {
-  res.json({ version: '2.1', features: ['vitals', 'pending-status', 'stable-alerts', 'edit-delete-records'] });
+  res.json({
+    version: '2.2',
+    statusBasis: 'most-recent-record',
+    features: ['vitals', 'pending-status', 'stable-alerts', 'edit-delete-records', 'login'],
+  });
 });
 
-// Dashboard — now generates alerts for Critical, Follow-up, AND Stable
+// Dashboard
 app.get('/dashboard', async (_req, res) => {
   try {
     const patients = await Patient.find().sort({ name: 1 });
@@ -168,98 +194,71 @@ app.get('/dashboard', async (_req, res) => {
 
     const alerts = [];
 
-    // ── New-patient alerts ──────────────────────────────────────────────────
-    const newPts = patients.filter(
-      (p) => p.lastVisit === 'New Patient' && !p.newPatientAlertDismissed,
-    );
+    const newPts = patients.filter((p) => p.lastVisit === 'New Patient' && !p.newPatientAlertDismissed);
     if (newPts.length === 1) {
       const p = newPts[0];
-      alerts.push({
-        id: `new-${p.id}`, type: 'new_patient_single',
+      alerts.push({ id: `new-${p.id}`, type: 'new_patient_single',
         title: 'New Patient Registered', message: p.name,
         dismissType: 'new_patient', patientIds: [p.id],
-        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
-      });
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }] });
     } else if (newPts.length > 1) {
-      alerts.push({
-        id: 'new-patient-batch', type: 'new_patient_batch',
+      alerts.push({ id: 'new-patient-batch', type: 'new_patient_batch',
         title: `${newPts.length} New Patients Added`,
         message: 'Tap to view newly registered patients',
         dismissType: 'new_patient', patientIds: newPts.map((p) => p.id),
-        summaryItems: newPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
-      });
+        summaryItems: newPts.map((p) => ({ title: p.name, patient: buildSummary(p) })) });
     }
 
-    // ── Status alerts — Critical, Follow-up, and Stable ────────────────────
-    const alertPts = patients.filter((p) => !p.statusAlertDismissed);
-    const critPts  = alertPts.filter((p) => p.status === 'Critical');
-    const folPts   = alertPts.filter((p) => p.status === 'Follow-up');
+    const alertPts  = patients.filter((p) => !p.statusAlertDismissed);
+    const critPts   = alertPts.filter((p) => p.status === 'Critical');
+    const folPts    = alertPts.filter((p) => p.status === 'Follow-up');
     const stablePts = alertPts.filter((p) => p.status === 'Stable');
 
-    // Critical
     if (critPts.length === 1) {
       const p = critPts[0];
-      alerts.push({
-        id: `status-critical-${p.id}`, type: 'status_critical',
-        title: 'Patient Status: Critical',
-        message: `${p.name} requires immediate attention.`,
+      alerts.push({ id: `status-critical-${p.id}`, type: 'status_critical',
+        title: 'Patient Status: Critical', message: `${p.name} requires immediate attention.`,
         dismissType: 'status_change', patientIds: [p.id],
-        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
-      });
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }] });
     } else if (critPts.length > 1) {
-      alerts.push({
-        id: 'status-critical-batch', type: 'status_critical',
+      alerts.push({ id: 'status-critical-batch', type: 'status_critical',
         title: `${critPts.length} Patients Are Critical`,
         message: 'These patients require immediate attention.',
         dismissType: 'status_change', patientIds: critPts.map((p) => p.id),
-        summaryItems: critPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
-      });
+        summaryItems: critPts.map((p) => ({ title: p.name, patient: buildSummary(p) })) });
     }
 
-    // Follow-up
     if (folPts.length === 1) {
       const p = folPts[0];
-      alerts.push({
-        id: `status-followup-${p.id}`, type: 'status_followup',
-        title: 'Follow-up Required',
-        message: `${p.name} has been scheduled for a follow-up.`,
+      alerts.push({ id: `status-followup-${p.id}`, type: 'status_followup',
+        title: 'Follow-up Required', message: `${p.name} has been scheduled for a follow-up.`,
         dismissType: 'status_change', patientIds: [p.id],
-        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
-      });
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }] });
     } else if (folPts.length > 1) {
-      alerts.push({
-        id: 'status-followup-batch', type: 'status_followup',
+      alerts.push({ id: 'status-followup-batch', type: 'status_followup',
         title: `${folPts.length} Patients Need Follow-up`,
         message: 'Tap to review patients scheduled for follow-up.',
         dismissType: 'status_change', patientIds: folPts.map((p) => p.id),
-        summaryItems: folPts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
-      });
+        summaryItems: folPts.map((p) => ({ title: p.name, patient: buildSummary(p) })) });
     }
 
-    // Stable — new: assessment complete notification
     if (stablePts.length === 1) {
       const p = stablePts[0];
-      alerts.push({
-        id: `status-stable-${p.id}`, type: 'status_stable',
+      alerts.push({ id: `status-stable-${p.id}`, type: 'status_stable',
         title: 'Assessment Complete: Stable',
         message: `${p.name} has been assessed. All vitals are within normal range.`,
         dismissType: 'status_change', patientIds: [p.id],
-        summaryItems: [{ title: p.name, patient: buildSummary(p) }],
-      });
+        summaryItems: [{ title: p.name, patient: buildSummary(p) }] });
     } else if (stablePts.length > 1) {
-      alerts.push({
-        id: 'status-stable-batch', type: 'status_stable',
+      alerts.push({ id: 'status-stable-batch', type: 'status_stable',
         title: `${stablePts.length} Patients Assessed as Stable`,
         message: 'All recent assessments show normal vital signs.',
         dismissType: 'status_change', patientIds: stablePts.map((p) => p.id),
-        summaryItems: stablePts.map((p) => ({ title: p.name, patient: buildSummary(p) })),
-      });
+        summaryItems: stablePts.map((p) => ({ title: p.name, patient: buildSummary(p) })) });
     }
 
-    res.json({
-      totalPatients, femaleCount, maleCount,
-      criticalCount, followUpCount, stableCount, pendingCount, alerts,
-    });
+    res.json({ totalPatients, femaleCount, maleCount,
+      criticalCount, followUpCount, stableCount, pendingCount, alerts });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load dashboard stats' });
   }
@@ -272,8 +271,7 @@ app.post('/alerts/dismiss', async (req, res) => {
       return res.status(400).json({ message: 'Invalid payload' });
     }
     const field = dismissType === 'status_change'
-      ? 'statusAlertDismissed'
-      : 'newPatientAlertDismissed';
+      ? 'statusAlertDismissed' : 'newPatientAlertDismissed';
     await Patient.updateMany({ id: { $in: patientIds } }, { $set: { [field]: true } });
     res.json({ message: 'Dismissed' });
   } catch (err) {
@@ -344,7 +342,7 @@ app.get('/patients/:id/records', async (req, res) => {
   }
 });
 
-// Add medical record — always raises a status alert regardless of status value
+// Add record — status = this new record's vitals (it becomes the most recent)
 app.post('/patients/:id/records', async (req, res) => {
   try {
     const {
@@ -360,10 +358,9 @@ app.post('/patients/:id/records', async (req, res) => {
     const patient = await Patient.findOne({ id: req.params.id });
     if (!patient) return res.status(404).json({ message: 'Patient not found' });
 
-    console.log(`\n[Add Record] ${patient.name} — vitals received:`);
-    console.log(`  systolic:${bloodPressureSystolic ?? '—'}  diastolic:${bloodPressureDiastolic ?? '—'}`);
-    console.log(`  HR:${heartRate ?? '—'}  SpO2:${oxygenSaturation ?? '—'}  Temp:${temperature ?? '—'}`);
+    console.log(`\n[Add Record] ${patient.name}`);
 
+    // The new record IS the most recent — determine status from its vitals directly
     const newStatus = determineStatus({
       systolic:         bloodPressureSystolic  != null ? Number(bloodPressureSystolic)  : null,
       diastolic:        bloodPressureDiastolic != null ? Number(bloodPressureDiastolic) : null,
@@ -374,14 +371,13 @@ app.post('/patients/:id/records', async (req, res) => {
       age: patient.age,
     });
 
-    console.log(`  → Determined: ${newStatus}`);
+    console.log(`  → Determined: ${newStatus} (from this record's vitals)`);
 
-    const oldStatus    = patient.status;
+    const oldStatus     = patient.status;
     const statusChanged = newStatus !== oldStatus;
 
     const record = new MedicalRecord({
-      patientId:   patient.id,
-      patientName: patient.name,
+      patientId: patient.id, patientName: patient.name,
       date, title, note, doctor,
       recordType: recordType || 'General Checkup',
       bloodPressureSystolic:  bloodPressureSystolic  != null ? Number(bloodPressureSystolic)  : null,
@@ -394,15 +390,12 @@ app.post('/patients/:id/records', async (req, res) => {
     });
     await record.save();
 
-    patient.lastVisit = date;
-    patient.status    = newStatus;
-    // Always raise an alert when a record is added — for ALL statuses including Stable.
-    // Pending doesn't get an alert (no vitals assessment yet).
+    patient.lastVisit            = date;
+    patient.status               = newStatus;
     patient.statusAlertDismissed = (newStatus === 'Pending');
-
     await patient.save();
-    console.log(`  → Patient status: ${oldStatus} → ${newStatus} | alert raised: ${newStatus !== 'Pending'}\n`);
 
+    console.log(`  → Patient: ${oldStatus} → ${newStatus}\n`);
     res.status(201).json({ record, updatedStatus: newStatus, statusChanged });
   } catch (err) {
     console.error('[Add Record Error]', err);
@@ -410,7 +403,7 @@ app.post('/patients/:id/records', async (req, res) => {
   }
 });
 
-// Edit record
+// Edit record — recalculate from the most recent record after saving
 app.put('/patients/:patientId/records/:recordId', async (req, res) => {
   try {
     const {
@@ -437,6 +430,8 @@ app.put('/patients/:patientId/records/:recordId', async (req, res) => {
     record.oxygenSaturation = oxygenSaturation != null ? Number(oxygenSaturation) : null;
     record.temperature      = temperature      != null ? Number(temperature)      : null;
     record.followUpRecommended = followUpRecommended ?? false;
+
+    // Re-determine this individual record's status
     record.determinedStatus = determineStatus({
       systolic: record.bloodPressureSystolic, diastolic: record.bloodPressureDiastolic,
       heartRate: record.heartRate, oxygenSaturation: record.oxygenSaturation,
@@ -445,11 +440,12 @@ app.put('/patients/:patientId/records/:recordId', async (req, res) => {
     });
     await record.save();
 
+    // Recalculate patient status from most recent record
     const allRecords    = await MedicalRecord.find({ patientId: patient.id }).sort({ _id: -1 });
     const newStatus     = recalculatePatientStatus(allRecords, patient.age);
     const statusChanged = newStatus !== patient.status;
 
-    patient.status = newStatus;
+    patient.status               = newStatus;
     patient.statusAlertDismissed = (newStatus === 'Pending');
     await patient.save();
 
@@ -460,7 +456,7 @@ app.put('/patients/:patientId/records/:recordId', async (req, res) => {
   }
 });
 
-// Delete record
+// Delete record — recalculate from the new most recent record
 app.delete('/patients/:patientId/records/:recordId', async (req, res) => {
   try {
     const record = await MedicalRecord.findById(req.params.recordId);
@@ -471,11 +467,12 @@ app.delete('/patients/:patientId/records/:recordId', async (req, res) => {
 
     await MedicalRecord.findByIdAndDelete(req.params.recordId);
 
+    // After deletion, the next record in the list becomes the most recent
     const remaining = await MedicalRecord.find({ patientId: patient.id }).sort({ _id: -1 });
     const newStatus = recalculatePatientStatus(remaining, patient.age);
 
-    patient.status    = newStatus;
-    patient.lastVisit = remaining.length > 0 ? remaining[0].date : 'New Patient';
+    patient.status               = newStatus;
+    patient.lastVisit            = remaining.length > 0 ? remaining[0].date : 'New Patient';
     patient.statusAlertDismissed = true; // no alert on delete
     await patient.save();
 
